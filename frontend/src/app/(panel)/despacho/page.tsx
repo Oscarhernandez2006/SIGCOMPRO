@@ -18,6 +18,7 @@ import {
   descargarExcelDespacho,
   enviarADrivinApi,
   consultarFacturaTpvApi,
+  facturaCompartidaApi,
   type OpcionFacturaTpv,
   obtenerComprobanteApi,
   analizarComprobanteApi,
@@ -535,6 +536,12 @@ export default function DespachoPage() {
   const [codigoReset, setCodigoReset] = useState("");
   const [verificandoReset, setVerificandoReset] = useState(false);
   const [errorReset, setErrorReset] = useState<string | null>(null);
+  // Factura ya registrada en otra comanda: se ofrece usarla con valor $0 (clave dinámica).
+  const [facturaRepetida, setFacturaRepetida] = useState<Record<string, { numero: string; principal: string }>>({});
+  const [facturaCompartidaDe, setFacturaCompartidaDe] = useState<{ id: string; numero: string; principal: string } | null>(null);
+  const [codigoCompartida, setCodigoCompartida] = useState("");
+  const [errorCompartida, setErrorCompartida] = useState<string | null>(null);
+  const [verificandoCompartida, setVerificandoCompartida] = useState(false);
   // Id del pedido cuyo modal de "Segmentación" (varios porcionadores, uno por
   // producto) está abierto.
   const [modalSegmentacion, setModalSegmentacion] = useState<string | null>(null);
@@ -1240,12 +1247,55 @@ export default function DespachoPage() {
       actualizarMeta(id, { facturaNumero: f.numero, facturaValor: f.valor });
       await cambiarEstado(id, "Facturado", { factura: { numero: f.numero, valor: f.valor } });
     } catch (e) {
+      const msg = e instanceof Error && e.message ? e.message : "No se pudo consultar la factura.";
+      const repetida = msg.match(/La factura (\S+) ya está registrada en el pedido #(\d+)/);
+      setFacturaRepetida((prev) => {
+        const { [id]: _quitada, ...resto } = prev;
+        void _quitada;
+        return repetida ? { ...resto, [id]: { numero: repetida[1], principal: repetida[2] } } : resto;
+      });
       setFacturaError((prev) => ({
         ...prev,
-        [id]: e instanceof Error && e.message ? e.message : "No se pudo consultar la factura.",
+        [id]: msg,
       }));
     } finally {
       setFacturaConsultando((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  /** Con la clave dinámica, la comanda toma la factura ya registrada en otro pedido con valor $0. */
+  const confirmarFacturaCompartida = async () => {
+    if (verificandoCompartida || !facturaCompartidaDe) return;
+    const codigo = codigoCompartida.replace(/\D/g, "");
+    if (codigo.length !== 6) {
+      setErrorCompartida("Ingresa la clave dinámica de 6 dígitos.");
+      return;
+    }
+    const { id, numero } = facturaCompartidaDe;
+    setVerificandoCompartida(true);
+    setErrorCompartida(null);
+    try {
+      const r = await facturaCompartidaApi(id, numero, codigo);
+      const facturaCompartida = { pedidoPrincipal: r.pedidoPrincipal, comandaPrincipal: r.comandaPrincipal };
+      setMeta((prev) => ({ ...prev, [id]: { ...prev[id], facturaNumero: r.numero, facturaValor: 0, facturaCompartida } }));
+      setFacturaBorrador((prev) => {
+        const { numero: _quitado, ...resto } = prev[id] ?? {};
+        void _quitado;
+        return { ...prev, [id]: resto };
+      });
+      setFacturaRepetida((prev) => {
+        const { [id]: _quitada, ...resto } = prev;
+        void _quitada;
+        return resto;
+      });
+      setFacturaError((prev) => ({ ...prev, [id]: "" }));
+      setFacturaCompartidaDe(null);
+      setCodigoCompartida("");
+      await cambiarEstado(id, "Facturado", { factura: { numero: r.numero, valor: 0, compartida: true } });
+    } catch (e) {
+      setErrorCompartida(e instanceof Error && e.message ? e.message : "No se pudo usar la factura. Inténtalo de nuevo.");
+    } finally {
+      setVerificandoCompartida(false);
     }
   };
 
@@ -1301,7 +1351,7 @@ export default function DespachoPage() {
   const cambiarEstado = async (
     id: string,
     estado: Pedido["estado"],
-    opts?: { domiManual?: string; factura?: { numero: string; valor: number } },
+    opts?: { domiManual?: string; factura?: { numero: string; valor: number; compartida?: boolean } },
   ) => {
     if (!puedeEstado(estado)) {
       sinPermiso.mostrar();
@@ -1316,14 +1366,18 @@ export default function DespachoPage() {
     const mm: DespachoMeta = {
       ...(meta[id] ?? {}),
       ...(opts?.factura
-        ? { facturaNumero: opts.factura.numero, facturaValor: opts.factura.valor }
+        ? {
+            facturaNumero: opts.factura.numero,
+            facturaValor: opts.factura.valor,
+            ...(opts.factura.compartida ? { facturaCompartida: { pedidoPrincipal: 0 } } : {}),
+          }
         : {}),
     };
     const n = norm(estado);
     const tieneFactura =
       Boolean(mm.facturaNumero?.trim()) &&
       typeof mm.facturaValor === "number" &&
-      mm.facturaValor > 0;
+      (mm.facturaValor > 0 || (mm.facturaValor === 0 && Boolean(mm.facturaCompartida)));
     if (n === "facturado" || n === "despachado" || (esClub && n === "entregado")) {
       const verbo = n === "facturado" ? "facturar" : n === "entregado" ? "entregar" : "despachar";
       if (!mm.porcionador?.trim()) {
@@ -2862,6 +2916,25 @@ export default function DespachoPage() {
                         {facturaError[p.id] && (
                           <p className="text-[11px] font-semibold leading-snug text-red-600">{facturaError[p.id]}</p>
                         )}
+                        {facturaRepetida[p.id] && !facturado && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFacturaCompartidaDe({ id: p.id, ...facturaRepetida[p.id] });
+                              setCodigoCompartida("");
+                              setErrorCompartida(null);
+                            }}
+                            className="rounded-lg border border-brand-wine/30 bg-brand-wine/5 px-2 py-1 text-[11px] font-semibold text-brand-wine hover:bg-brand-wine/10"
+                          >
+                            Misma factura, valor $0 (clave)
+                          </button>
+                        )}
+                        {m.facturaCompartida && m.facturaNumero && (
+                          <p className="text-[11px] font-semibold text-brand-wine">
+                            Factura compartida · $0
+                            {m.facturaCompartida.pedidoPrincipal ? ` (pedido #${m.facturaCompartida.pedidoPrincipal})` : ""}
+                          </p>
+                        )}
                         {typeof m.facturaValor === "number" && m.facturaValor > 0 && (
                           <p className="text-[11px] font-semibold text-brand-wine">
                             Total Factura: {fmtMoneda(m.facturaValor)}
@@ -3756,7 +3829,21 @@ export default function DespachoPage() {
                           </td>
                           <td className="whitespace-nowrap px-3 py-2 text-right font-semibold">{fmtMoneda(o.valor)}</td>
                           <td className="px-3 py-2 text-right">
-                            {bloqueo ? (
+                            {bloqueo && !anulada && o.usadaEnPedido != null ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFacturaCompartidaDe({ id: selectorFactura.pedidoId, numero: o.numero, principal: String(o.usadaEnPedido) });
+                                  setCodigoCompartida("");
+                                  setErrorCompartida(null);
+                                  setSelectorFactura(null);
+                                }}
+                                title={`Usada en #${o.usadaEnPedido}: facturar esta comanda con la misma factura y valor $0`}
+                                className="rounded-lg border border-brand-wine/30 px-2 py-1 text-xs font-semibold text-brand-wine hover:bg-brand-wine/10"
+                              >
+                                Usada en #{o.usadaEnPedido} · usar en $0
+                              </button>
+                            ) : bloqueo ? (
                               <span className="text-xs font-semibold text-red-600">{bloqueo}</span>
                             ) : (
                               <button
@@ -3988,6 +4075,54 @@ export default function DespachoPage() {
                 className="flex-1 rounded-xl bg-brand-wine px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-wine/90 disabled:opacity-50"
               >
                 {verificandoReset ? "Verificando…" : "Reiniciar"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {facturaCompartidaDe && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-brand-black/60 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="text-center font-serif text-xl font-bold text-brand-wine">Misma factura, otra comanda</h3>
+            <p className="mt-1 text-center text-sm text-brand-black">
+              La factura <b>{facturaCompartidaDe.numero}</b> ya está en el pedido <b>#{facturaCompartidaDe.principal}</b>.
+              Esta comanda quedará facturada con el mismo número y <b>valor $0</b>. Ingresa la <b>clave dinámica</b>.
+            </p>
+            <input
+              inputMode="numeric"
+              autoFocus
+              value={codigoCompartida}
+              onChange={(e) => {
+                setCodigoCompartida(e.target.value.replace(/\D/g, "").slice(0, 6));
+                setErrorCompartida(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void confirmarFacturaCompartida();
+              }}
+              placeholder="••••••"
+              className="mt-4 w-full rounded-xl border border-brand-brown/20 px-4 py-3 text-center font-mono text-2xl font-bold tracking-[0.4em] text-brand-wine outline-none focus:border-brand-wine"
+            />
+            {errorCompartida && <p className="mt-2 text-center text-sm font-medium text-red-600">{errorCompartida}</p>}
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setFacturaCompartidaDe(null);
+                  setCodigoCompartida("");
+                  setErrorCompartida(null);
+                }}
+                className="flex-1 rounded-xl border border-brand-brown/20 px-4 py-2.5 text-sm font-semibold text-brand-brown transition hover:bg-brand-cream-soft"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmarFacturaCompartida()}
+                disabled={verificandoCompartida || codigoCompartida.length !== 6}
+                className="flex-1 rounded-xl bg-brand-wine px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-wine/90 disabled:opacity-50"
+              >
+                {verificandoCompartida ? "Verificando…" : "Facturar en $0"}
               </button>
             </div>
           </div>

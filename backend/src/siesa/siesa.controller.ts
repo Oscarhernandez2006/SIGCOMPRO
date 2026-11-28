@@ -1,5 +1,5 @@
-import { Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard, JwtPayload } from '../auth/guards/jwt-auth.guard';
 import { PermisosGuard } from '../auth/guards/permisos.guard';
 import { Permisos } from '../auth/decorators/permisos.decorator';
 import { SiesaService } from './siesa.service';
@@ -31,6 +31,16 @@ export class SiesaController {
   @Permisos('despacho', 'credito_empleados')
   facturaTpv(@Query('pedido_id') pedidoId: string, @Query('numero') numero: string) {
     return this.siesa.consultarFacturaTpv(pedidoId, numero);
+  }
+
+  /** Comanda adicional de una factura ya registrada: mismo número, valor $0 (con clave dinámica). */
+  @Post('factura-compartida')
+  @Permisos('despacho', 'credito_empleados')
+  facturaCompartida(
+    @Body() body: { pedido_id?: string; numero?: string; clave?: string },
+    @Req() req: { user?: JwtPayload },
+  ) {
+    return this.siesa.facturaCompartida(body?.pedido_id ?? '', body?.numero ?? '', body?.clave ?? '', req.user);
   }
 
   /** Trae ya de Siesa los días del rango que faltan (máx. 3 por llamada). */

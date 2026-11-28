@@ -34,6 +34,7 @@ import validarSoloNuevos from "./demos/validar-solo-nuevos";
 import cedulaNoExiste from "./demos/cedula-no-existe";
 import permisoProductos from "./demos/permiso-productos";
 import botonExtension from "./demos/boton-extension";
+import facturaCompartida from "./demos/factura-compartida";
 import rechazadosHistoricos from "./demos/rechazados-historicos";
 import estadoAlertaDespacho from "./demos/estado-alerta-despacho";
 import facturaSiesa from "./demos/factura-siesa";
@@ -74,6 +75,7 @@ const DEMOS: Record<DemoNovedad, DemoDef> = {
   "factura-siesa": facturaSiesa,
   "co-cia-puntos": coCiaPuntos,
   "motivo-sin-gestion": motivoSinGestion,
+  "factura-compartida": facturaCompartida,
 };
 
 type Item = Novedad & { version: string; fecha: string };

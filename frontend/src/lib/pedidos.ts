@@ -39,6 +39,8 @@ export interface DespachoMeta {
   facturaValor?: number;
   /** Nombre del facturador (usuario con rol facturador) que hizo la factura. */
   facturadoPor?: string;
+  /** Comanda adicional de una factura ya registrada en otro pedido (valor $0, con clave dinámica). */
+  facturaCompartida?: { pedidoPrincipal: number; comandaPrincipal?: string | null; en?: string } | null;
   /** Número de aprobación de la transferencia (se digita en Cuadre de caja). */
   numeroAprobacion?: string;
   /** Domiciliario asignado para el despacho. */
@@ -471,6 +473,18 @@ export function consultarFacturaTpvApi(
 ): Promise<FacturaTpv | { opciones: OpcionFacturaTpv[] }> {
   const qs = new URLSearchParams({ pedido_id: pedidoId, numero });
   return apiFetch(`/siesa/factura-tpv?${qs}`);
+}
+
+/** Comanda adicional de una factura ya usada en otro pedido: mismo número con valor $0 (clave dinámica). */
+export function facturaCompartidaApi(
+  pedidoId: string,
+  numero: string,
+  clave: string,
+): Promise<{ numero: string; valor: number; pedidoPrincipal: number; comandaPrincipal: string | null }> {
+  return apiFetch("/siesa/factura-compartida", {
+    method: "POST",
+    body: JSON.stringify({ pedido_id: pedidoId, numero, clave }),
+  });
 }
 
 export function enviarADrivinApi(

@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { Pool } from 'pg';
 import { PG_POOL } from '../database/database.module';
+import { AuthService } from '../auth/auth.service';
+import { JwtPayload } from '../auth/guards/jwt-auth.guard';
 
 /** Línea de factura tal como la devuelve /ventas/facturas-todos-pdv. */
 interface LineaApi {
@@ -73,6 +75,7 @@ export class SiesaService implements OnModuleInit {
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool,
     private readonly config: ConfigService,
+    private readonly auth: AuthService,
   ) {}
 
   async onModuleInit() {
@@ -590,5 +593,55 @@ export class SiesaService implements OnModuleInit {
       cliente: String(f.CLIENTE ?? ''),
       fechaHora: (f.FECHA_HORA as string | undefined) ?? null,
     };
+  }
+
+  /**
+   * Varias comandas, una sola factura: con clave dinámica del punto, la comanda
+   * toma el número de la factura ya registrada en otro pedido con valor $0.
+   */
+  async facturaCompartida(pedidoId: string, numeroIn: string, clave: string, user?: JwtPayload) {
+    const numero = String(numeroIn ?? '').trim().toUpperCase();
+    if (!pedidoId || !numero) throw new BadRequestException('Indica el pedido y el número de factura.');
+    if (!/^[A-Z0-9-]{1,30}$/.test(numero)) throw new BadRequestException('Número de factura inválido.');
+    const ped = await this.pool.query<{ punto_id: string; anulado: boolean }>(
+      `SELECT punto_id, anulado FROM pedidos WHERE id = $1`,
+      [pedidoId],
+    );
+    const p = ped.rows[0];
+    if (!p) throw new NotFoundException('Pedido no encontrado.');
+    if (p.anulado) throw new BadRequestException('El pedido está anulado.');
+    const principal = await this.pool.query<{ consecutivo: number; comanda: string | null }>(
+      `SELECT consecutivo, data->>'comanda' AS comanda FROM pedidos
+        WHERE id <> $1 AND anulado = false AND upper(trim(meta->>'facturaNumero')) = $2
+          AND COALESCE(NULLIF(regexp_replace(meta->>'facturaValor', '[^0-9.]', '', 'g'), '')::numeric, 0) > 0
+        LIMIT 1`,
+      [pedidoId, numero],
+    );
+    const base = principal.rows[0];
+    if (!base) {
+      throw new BadRequestException(`La factura ${numero} no está registrada con valor en otro pedido: factúrala de forma normal.`);
+    }
+    const v = this.auth.verificarClave(p.punto_id, clave);
+    if (!v.valido) {
+      throw new BadRequestException(
+        v.motivo === 'caducada' ? 'La clave dinámica ya fue usada. Pide una nueva.' : 'Clave dinámica incorrecta.',
+      );
+    }
+    const cambios = {
+      facturaNumero: numero,
+      facturaValor: 0,
+      facturaCompartida: {
+        pedidoPrincipal: base.consecutivo,
+        comandaPrincipal: base.comanda,
+        autorizadoPorId: user?.sub ?? null,
+        autorizadoPorCedula: user?.cedula ?? null,
+        en: new Date().toISOString(),
+      },
+    };
+    await this.pool.query(
+      `UPDATE pedidos SET meta = COALESCE(meta, '{}'::jsonb) || $2::jsonb, actualizado_en = now() WHERE id = $1`,
+      [pedidoId, JSON.stringify(cambios)],
+    );
+    return { numero, valor: 0, pedidoPrincipal: base.consecutivo, comandaPrincipal: base.comanda };
   }
 }

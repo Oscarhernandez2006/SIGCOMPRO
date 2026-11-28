@@ -1329,7 +1329,8 @@ export class PedidosService implements OnModuleInit {
       if (!anulado && entraAFacturadoODespachado) {
         const numFactura = String(metaActual.facturaNumero ?? '').trim();
         const valFactura = Number(metaActual.facturaValor);
-        if (!numFactura || !Number.isFinite(valFactura) || valFactura <= 0) {
+        const compartida = Boolean(metaActual.facturaCompartida) && valFactura === 0;
+        if (!numFactura || !Number.isFinite(valFactura) || (valFactura <= 0 && !compartida)) {
           throw new BadRequestException(
             'No se puede facturar o despachar sin número y valor de factura.',
           );
@@ -1885,7 +1886,12 @@ export class PedidosService implements OnModuleInit {
       : undefined;
     // Sello del usuario (del JWT) que asigna el porcionador o factura: lo usa
     // Incumplimientos para saber a quién corresponde un pedido no gestionado.
-    const c = (cambios ?? {}) as Record<string, unknown>;
+    const c = { ...((cambios ?? {}) as Record<string, unknown>) };
+    // La factura compartida solo se marca desde /siesa/factura-compartida (con clave).
+    delete c.facturaCompartida;
+    if ('facturaNumero' in c && (!String(c.facturaNumero ?? '').trim() || Number(c.facturaValor) > 0)) {
+      c.facturaCompartida = null;
+    }
     const sello: Record<string, string> = {};
     if (user?.sub) {
       if (typeof c.porcionador === 'string' && c.porcionador.trim()) sello.porcionadorAsignadoPorId = String(user.sub);

@@ -41,7 +41,8 @@ export type DemoNovedad =
   | "estado-alerta-despacho"
   | "factura-siesa"
   | "co-cia-puntos"
-  | "motivo-sin-gestion";
+  | "motivo-sin-gestion"
+  | "factura-compartida";
 
 export interface Novedad {
   id: string;
@@ -540,6 +541,25 @@ export const NOVEDADES: VersionNovedades[] = [
           "Si aplica otro motivo, se puede cambiar en la lista.",
         ],
         demo: "motivo-sin-gestion",
+      },
+    ],
+  },
+  {
+    version: "2026-11-28",
+    fecha: "28 de noviembre de 2026",
+    novedades: [
+      {
+        id: "factura-compartida",
+        modulo: "Despacho",
+        titulo: "Varias comandas, una sola factura",
+        resumen: "Si una factura cubre varias comandas, las demás se facturan con el mismo número y valor $0 usando la clave dinámica.",
+        puntos: [
+          "Al digitar una factura ya registrada en otro pedido aparece «Misma factura, valor $0 (clave)».",
+          "Con la clave dinámica del punto, la comanda pasa a Facturado con el mismo número y valor $0.",
+          "La tarjeta muestra «Factura compartida · $0» y el pedido original; los totales no se duplican.",
+        ],
+        nota: "También funciona desde la lista de facturas con el mismo consecutivo: «Usada en #N · usar en $0».",
+        demo: "factura-compartida",
       },
     ],
   },
