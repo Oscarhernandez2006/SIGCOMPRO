@@ -42,7 +42,8 @@ export type DemoNovedad =
   | "factura-siesa"
   | "co-cia-puntos"
   | "motivo-sin-gestion"
-  | "factura-compartida";
+  | "factura-compartida"
+  | "factura-manual";
 
 export interface Novedad {
   id: string;
@@ -560,6 +561,25 @@ export const NOVEDADES: VersionNovedades[] = [
         ],
         nota: "También funciona desde la lista de facturas con el mismo consecutivo: «Usada en #N · usar en $0».",
         demo: "factura-compartida",
+      },
+    ],
+  },
+  {
+    version: "2026-12-02",
+    fecha: "2 de diciembre de 2026",
+    novedades: [
+      {
+        id: "factura-manual",
+        modulo: "Despacho",
+        titulo: "Factura otra vez manual",
+        resumen: "Se vuelve a digitar el número y el valor de la factura y se pulsa «Facturado», como antes.",
+        puntos: [
+          "«N° factura» y «Valor factura» se digitan a mano y se guardan al salir del campo.",
+          "El botón «Facturado» pasa el pedido a Facturado cuando tiene número y valor.",
+          "Ya no se consulta la factura en Siesa al digitarla.",
+        ],
+        nota: "Para varias comandas con una sola factura sigue el enlace «Factura de otra comanda ($0)» con clave dinámica.",
+        demo: "factura-manual",
       },
     ],
   },

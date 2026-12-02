@@ -537,7 +537,6 @@ export default function DespachoPage() {
   const [verificandoReset, setVerificandoReset] = useState(false);
   const [errorReset, setErrorReset] = useState<string | null>(null);
   // Factura ya registrada en otra comanda: se ofrece usarla con valor $0 (clave dinámica).
-  const [facturaRepetida, setFacturaRepetida] = useState<Record<string, { numero: string; principal: string }>>({});
   const [facturaCompartidaDe, setFacturaCompartidaDe] = useState<{ id: string; numero: string; principal: string } | null>(null);
   const [codigoCompartida, setCodigoCompartida] = useState("");
   const [errorCompartida, setErrorCompartida] = useState<string | null>(null);
@@ -1222,6 +1221,25 @@ export default function DespachoPage() {
     });
   };
 
+  /** Guarda el número o el valor de factura escrito (una sola vez, al salir del campo). */
+  const confirmarFactura = (id: string, campo: "numero" | "valor") => {
+    const texto = facturaBorrador[id]?.[campo];
+    if (texto === undefined) return;
+    setFacturaBorrador((prev) => {
+      const { [campo]: _quitado, ...resto } = prev[id] ?? {};
+      void _quitado;
+      return { ...prev, [id]: resto };
+    });
+    const m = meta[id] ?? {};
+    if (campo === "numero") {
+      const numero = texto.trim();
+      if (numero !== (m.facturaNumero ?? "")) actualizarMeta(id, { facturaNumero: numero });
+    } else {
+      const valor = texto === "" ? undefined : Number(texto);
+      if (valor !== m.facturaValor) actualizarMeta(id, { facturaValor: valor });
+    }
+  };
+
   /**
    * Facturar con el número digitado: consulta la factura en Siesa (CIA + C.O.
    * del punto), guarda número y valor reales y pasa el pedido a Facturado.
@@ -1248,12 +1266,6 @@ export default function DespachoPage() {
       await cambiarEstado(id, "Facturado", { factura: { numero: f.numero, valor: f.valor } });
     } catch (e) {
       const msg = e instanceof Error && e.message ? e.message : "No se pudo consultar la factura.";
-      const repetida = msg.match(/La factura (\S+) ya está registrada en el pedido #(\d+)/);
-      setFacturaRepetida((prev) => {
-        const { [id]: _quitada, ...resto } = prev;
-        void _quitada;
-        return repetida ? { ...resto, [id]: { numero: repetida[1], principal: repetida[2] } } : resto;
-      });
       setFacturaError((prev) => ({
         ...prev,
         [id]: msg,
@@ -1282,11 +1294,6 @@ export default function DespachoPage() {
         const { numero: _quitado, ...resto } = prev[id] ?? {};
         void _quitado;
         return { ...prev, [id]: resto };
-      });
-      setFacturaRepetida((prev) => {
-        const { [id]: _quitada, ...resto } = prev;
-        void _quitada;
-        return resto;
       });
       setFacturaError((prev) => ({ ...prev, [id]: "" }));
       setFacturaCompartidaDe(null);
@@ -2881,52 +2888,51 @@ export default function DespachoPage() {
                       )}
                     </td>
 
-                    {/* Factura: se digita el número y con Enter se consulta en Siesa
-                        (valor real) y el pedido pasa a Facturado. */}
+                    {/* Factura: número y valor digitados a mano (puede diferir del pedido) */}
                     <td className="relative h-full border-r border-brand-brown/10 px-3 py-3 align-top">
-                      <div className={`flex w-full flex-col gap-1.5 ${transferencia && !pagoConfirmado && !facturado && !despachado ? "pb-12" : ""}`}>
+                      <div className="flex w-full flex-col gap-1.5 pb-12">
                         <input
                           type="text"
                           value={facturaBorrador[p.id]?.numero ?? m.facturaNumero ?? ""}
                           onChange={(ev) => {
                             const v = ev.target.value.toUpperCase();
                             setFacturaBorrador((prev) => ({ ...prev, [p.id]: { ...prev[p.id], numero: v } }));
-                            if (facturaError[p.id]) setFacturaError((prev) => ({ ...prev, [p.id]: "" }));
                           }}
-                          onKeyDown={(ev) => {
-                            if (ev.key === "Enter") {
-                              ev.preventDefault();
-                              void facturarConNumero(p.id);
-                            }
-                          }}
-                          disabled={anulado || facturado || !alistado || !hayPorcionador || (transferencia && !pagoConfirmado) || !puedeEstado("Facturado") || Boolean(facturaConsultando[p.id])}
-                          placeholder="N° factura + Enter"
-                          title={
-                            !hayPorcionador
-                              ? "Asigna un porcionador en el alistamiento antes de facturar"
-                              : !alistado && !facturado
-                                ? "Debes terminar el alistamiento antes de facturar"
-                                : "Digita el número de la factura y presiona Enter para facturar"
-                          }
+                          onBlur={() => confirmarFactura(p.id, "numero")}
+                          onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); }}
+                          disabled={anulado || facturado || !alistado || !hayPorcionador || (transferencia && !pagoConfirmado) || !puedeEstado("Facturado")}
+                          placeholder="N° factura"
+                          title={!hayPorcionador ? "Asigna un porcionador en el alistamiento antes de facturar" : undefined}
                           className="rounded-lg border border-brand-brown/15 bg-white px-2.5 py-1.5 font-mono text-xs font-medium text-brand-black outline-none focus:ring-1 focus:ring-brand-amber disabled:opacity-50"
                         />
-                        {facturaConsultando[p.id] && (
-                          <p className="text-[11px] font-medium text-brand-black/70">Consultando factura…</p>
-                        )}
-                        {facturaError[p.id] && (
-                          <p className="text-[11px] font-semibold leading-snug text-red-600">{facturaError[p.id]}</p>
-                        )}
-                        {facturaRepetida[p.id] && !facturado && (
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={facturaBorrador[p.id]?.valor ?? (m.facturaValor != null ? String(m.facturaValor) : "")}
+                          onChange={(ev) => {
+                            const v = ev.target.value.replace(/\D/g, "");
+                            setFacturaBorrador((prev) => ({ ...prev, [p.id]: { ...prev[p.id], valor: v } }));
+                          }}
+                          onBlur={() => confirmarFactura(p.id, "valor")}
+                          onKeyDown={(ev) => { if (ev.key === "Enter") ev.currentTarget.blur(); }}
+                          disabled={anulado || facturado || !alistado || !hayPorcionador || (transferencia && !pagoConfirmado) || !puedeEstado("Facturado")}
+                          placeholder="Valor factura"
+                          title={!hayPorcionador ? "Asigna un porcionador en el alistamiento antes de facturar" : undefined}
+                          className="rounded-lg border border-brand-brown/15 bg-white px-2.5 py-1.5 text-xs font-medium text-brand-black outline-none focus:ring-1 focus:ring-brand-amber disabled:opacity-50"
+                        />
+                        {!facturado && !anulado && alistado && hayPorcionador && (facturaBorrador[p.id]?.numero ?? m.facturaNumero ?? "").trim() && (
                           <button
                             type="button"
                             onClick={() => {
-                              setFacturaCompartidaDe({ id: p.id, ...facturaRepetida[p.id] });
+                              const numero = (facturaBorrador[p.id]?.numero ?? m.facturaNumero ?? "").trim().toUpperCase();
+                              setFacturaCompartidaDe({ id: p.id, numero, principal: "otra comanda" });
                               setCodigoCompartida("");
                               setErrorCompartida(null);
                             }}
-                            className="rounded-lg border border-brand-wine/30 bg-brand-wine/5 px-2 py-1 text-[11px] font-semibold text-brand-wine hover:bg-brand-wine/10"
+                            title="La factura ya está registrada en otra comanda: esta queda con el mismo número y valor $0 (clave dinámica)"
+                            className="text-left text-[11px] font-semibold text-brand-wine hover:underline"
                           >
-                            Misma factura, valor $0 (clave)
+                            Factura de otra comanda ($0)
                           </button>
                         )}
                         {m.facturaCompartida && m.facturaNumero && (
@@ -3042,8 +3048,8 @@ export default function DespachoPage() {
                           </div>
                         )}
                       </div>
-                      {transferencia && !pagoConfirmado && !facturado && !despachado && (
-                        <div className="absolute inset-x-3 bottom-3">
+                      <div className="absolute inset-x-3 bottom-3">
+                        {transferencia && !pagoConfirmado && !facturado && !despachado ? (
                           <button
                             onClick={() =>
                               actualizarMeta(p.id, { pagoConfirmado: new Date().toISOString() })
@@ -3054,8 +3060,25 @@ export default function DespachoPage() {
                           >
                             Confirmar transferencia
                           </button>
-                        </div>
-                      )}
+                        ) : (
+                          <button
+                            onClick={() => cambiarEstado(p.id, "Facturado")}
+                            disabled={anulado || facturado || !alistado || !hayPorcionador || !puedeEstado("Facturado")}
+                            title={
+                              !hayPorcionador
+                                ? "Asigna un porcionador en el alistamiento antes de facturar"
+                                : !alistado && !facturado
+                                  ? "Debes terminar el alistamiento antes de facturar"
+                                  : !m.facturaNumero?.trim() || !(typeof m.facturaValor === "number" && m.facturaValor > 0)
+                                      ? "Ingresa el número y el valor de la factura para facturar"
+                                      : "Marcar el pedido como facturado"
+                            }
+                            className={`w-full whitespace-nowrap rounded-lg bg-brand-amber px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-amber/90 disabled:opacity-40 ${puedeEstado("Facturado") ? "" : "opacity-50"}`}
+                          >
+                            Facturado
+                          </button>
+                        )}
+                      </div>
                     </td>
 
                     {/* Domiciliario: al asignar pasa a Despachado */}
@@ -4086,7 +4109,7 @@ export default function DespachoPage() {
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
             <h3 className="text-center font-serif text-xl font-bold text-brand-wine">Misma factura, otra comanda</h3>
             <p className="mt-1 text-center text-sm text-brand-black">
-              La factura <b>{facturaCompartidaDe.numero}</b> ya está en el pedido <b>#{facturaCompartidaDe.principal}</b>.
+              La factura <b>{facturaCompartidaDe.numero}</b> ya está en {/^\d+$/.test(facturaCompartidaDe.principal) ? <>el pedido <b>#{facturaCompartidaDe.principal}</b></> : "otra comanda"}.
               Esta comanda quedará facturada con el mismo número y <b>valor $0</b>. Ingresa la <b>clave dinámica</b>.
             </p>
             <input
