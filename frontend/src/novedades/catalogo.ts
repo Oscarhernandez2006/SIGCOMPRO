@@ -45,7 +45,9 @@ export type DemoNovedad =
   | "factura-compartida"
   | "factura-manual"
   | "run-errands-cliente-esquema"
-  | "run-errands-seguimiento";
+  | "run-errands-seguimiento"
+  | "run-errands-selectores"
+  | "run-errands-sync";
 
 export interface Novedad {
   id: string;
@@ -608,10 +610,47 @@ export const NOVEDADES: VersionNovedades[] = [
         resumen: "Los mandados y sus cierres de Drivin se consultan en una sola página, con un dashboard más completo.",
         puntos: [
           "Run Errands reúne las acciones y estados que estaban en Despacho.",
-          "Con la página visible, los cierres de Drivin se actualizan cada cinco minutos para periodos de hasta 31 días.",
+          "Con la página visible, los cierres de Drivin se actualizan periódicamente para periodos de hasta 31 días.",
           "El dashboard agrupa cierres, estados, actividad por punto e incidencias.",
         ],
         demo: "run-errands-seguimiento",
+      },
+    ],
+  },
+  {
+    version: "2026-12-03",
+    fecha: "3 de diciembre de 2026",
+    novedades: [
+      {
+        id: "run-errands-selectores",
+        modulo: "Run Errands · Pedidos",
+        titulo: "Búsqueda y esquema automático por punto",
+        resumen: "El formulario de mandados permite buscar sus opciones y seleccionar el esquema Drivin correspondiente al punto.",
+        puntos: [
+          "La dirección, el barrio y la ciudad aparecen juntos debajo del cliente.",
+          "Busca clientes, puntos, domiciliarios y esquemas directamente en sus selectores.",
+          "Alameda I y Alameda II seleccionan automáticamente sus esquemas correspondientes.",
+        ],
+        demo: "run-errands-selectores",
+      },
+    ],
+  },
+  {
+    version: "2026-12-03b",
+    fecha: "3 de diciembre de 2026",
+    novedades: [
+      {
+        id: "run-errands-sync",
+        modulo: "Run Errands",
+        titulo: "Actualización automática de estados",
+        resumen: "La lista consulta los cierres de Drivin al entrar y cada dos minutos y medio mientras está visible.",
+        puntos: [
+          "El aviso «Actualizando estados de Drivin» aparece durante la consulta.",
+          "También se revisan cierres posteriores al día de creación del mandado.",
+          "El botón de sincronización manual permanece disponible para reintentar.",
+        ],
+        nota: "La actualización automática usa el periodo seleccionado de hasta 31 días.",
+        demo: "run-errands-sync",
       },
     ],
   },

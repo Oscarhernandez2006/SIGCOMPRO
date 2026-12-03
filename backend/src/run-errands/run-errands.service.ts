@@ -993,14 +993,14 @@ export class RunErrandsService implements OnModuleInit {
   }
 
   private emparejarEsquemaDrivin(pdvNombre: string, esquemas: { code: string; name: string }[]): string | null {
-    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(?:carnes\s+)?(?:santacruz|santa\s+cruz)\b/g, ' ').replace(/\b(?:pdv|punto\s+de\s+venta|ruta|esquema)\b/g, ' ').replace(/\b(?:iv|iii|ii|i)\b/g, (numero) => ({ i: '1', ii: '2', iii: '3', iv: '4' })[numero] ?? numero).trim().replace(/\s+/g, ' ');
     const punto = norm(pdvNombre);
     if (!punto) return null;
     const numeros = punto.match(/\d+/g) ?? [];
     const candidatos = esquemas.filter((esquema) => {
       const nombre = norm(esquema.name);
       const numerosEsquema = nombre.match(/\d+/g) ?? [];
-      return numeros.join(',') === numerosEsquema.join(',') && (` ${nombre} `.includes(` ${punto} `) || ` ${punto} `.includes(` ${nombre} `));
+      return !!nombre && numeros.join(',') === numerosEsquema.join(',') && (` ${nombre} `.includes(` ${punto} `) || ` ${punto} `.includes(` ${nombre} `));
     });
     const exactos = candidatos.filter((esquema) => norm(esquema.name) === punto);
     return exactos.length === 1 ? exactos[0].name : exactos.length === 0 && candidatos.length === 1 ? candidatos[0].name : null;
@@ -1063,7 +1063,7 @@ export class RunErrandsService implements OnModuleInit {
       if (estado) estado.enCurso = false;
       return resultado;
     }).catch((error) => { this.sincronizacionesAutomaticas.delete(clave); throw error; });
-    this.sincronizacionesAutomaticas.set(clave, { hasta: ahora + 5 * 60 * 1000, enCurso: true, tarea });
+    this.sincronizacionesAutomaticas.set(clave, { hasta: ahora + 150 * 1000, enCurso: true, tarea });
     return tarea;
   }
 
@@ -1081,8 +1081,15 @@ export class RunErrandsService implements OnModuleInit {
       [desdeISO, hastaISO],
     );
     if (!r.rows.length) return { actualizados: 0 };
-    const dias = [...new Set<string>(r.rows.map((row) => String(row.dia ?? desdeISO)))];
-    if (dias.length > 31) throw new BadRequestException('Sincroniza periodos de hasta 31 días con actividad.');
+    const dias = new Set<string>(r.rows.map((row) => String(row.dia ?? desdeISO)));
+    if (dias.size > 31) throw new BadRequestException('Sincroniza periodos de hasta 31 días con actividad.');
+    const desdeMs = Date.parse(`${desdeISO}T00:00:00Z`);
+    const hastaMs = Date.parse(`${hastaISO}T00:00:00Z`);
+    if ((hastaMs - desdeMs) / 86400000 < 31) {
+      for (let instante = desdeMs; instante <= hastaMs; instante += 86400000) dias.add(new Date(instante).toISOString().slice(0, 10));
+    }
+    dias.add(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+    const diasConsulta = [...dias].sort();
     const pods = new Map<string, { status: string; reason: string | null }>();
     const consultarDia = async (dia: string) => {
       try {
@@ -1115,8 +1122,8 @@ export class RunErrandsService implements OnModuleInit {
       throw new BadGatewayException('No se pudo sincronizar con Drivin. Los estados guardados no se modificaron.');
     }
     };
-    for (let indice = 0; indice < dias.length; indice += 2) {
-      await Promise.all(dias.slice(indice, indice + 2).map(consultarDia));
+    for (let indice = 0; indice < diasConsulta.length; indice += 2) {
+      await Promise.all(diasConsulta.slice(indice, indice + 2).map(consultarDia));
     }
     const cambios: { id: string; status: string; reason: string | null; estado: string | null }[] = [];
     for (const row of r.rows) {

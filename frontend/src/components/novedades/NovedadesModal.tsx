@@ -38,6 +38,8 @@ import facturaCompartida from "./demos/factura-compartida";
 import facturaManual from "./demos/factura-manual";
 import runErrandsClienteEsquema from "./demos/run-errands-cliente-esquema";
 import runErrandsSeguimiento from "./demos/run-errands-seguimiento";
+import runErrandsSelectores from "./demos/run-errands-selectores";
+import runErrandsSync from "./demos/run-errands-sync";
 import rechazadosHistoricos from "./demos/rechazados-historicos";
 import estadoAlertaDespacho from "./demos/estado-alerta-despacho";
 import facturaSiesa from "./demos/factura-siesa";
@@ -82,6 +84,8 @@ const DEMOS: Record<DemoNovedad, DemoDef> = {
   "factura-manual": facturaManual,
   "run-errands-cliente-esquema": runErrandsClienteEsquema,
   "run-errands-seguimiento": runErrandsSeguimiento,
+  "run-errands-selectores": runErrandsSelectores,
+  "run-errands-sync": runErrandsSync,
 };
 
 type Item = Novedad & { version: string; fecha: string };

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { CheckCircle2, Clock3, History, Package, Pencil, Plus, RefreshCw, Search, Send, Truck, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Clock3, History, Package, Pencil, Plus, RefreshCw, Search, Send, Truck, XCircle } from "lucide-react";
 import { EmptyState, ErrorBanner, fieldClass, IconAction, Metric, PageHeader, primaryClass, secondaryClass, tableClass } from "@/components/RunErrandsUI";
 import { getUsuario } from "@/lib/auth";
 import { puedeAccion } from "@/lib/permisos";
@@ -49,6 +49,8 @@ export default function PedidosPage() {
   const [error, setError] = useState<string | null>(null);
   const [filtroEstado, setFiltroEstado] = useState("");
   const [sincronizando, setSincronizando] = useState(false);
+  const [ultimaConsultaDrivin, setUltimaConsultaDrivin] = useState<Date | null>(null);
+  const [errorSincronizacion, setErrorSincronizacion] = useState<string | null>(null);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState<Pedido | null>(null);
   const [buscar, setBuscar] = useState("");
@@ -78,6 +80,8 @@ export default function PedidosPage() {
       if (carga === cargaActual.current) setLoading(false);
     }
   }, [filtroEstado, desde, hasta]);
+  const cargarPedidosActual = useRef(cargarPedidos);
+  useEffect(() => { cargarPedidosActual.current = cargarPedidos; }, [cargarPedidos]);
 
   useEffect(() => { cargarListas(); }, []);
   useEffect(() => {
@@ -131,37 +135,39 @@ export default function PedidosPage() {
     if (!Number.isFinite(cantidad) || cantidad > 31) { if (!automatico) setError("Sincroniza periodos de hasta 31 días."); return; }
     sincronizacionEnCurso.current = true;
     setSincronizando(true);
+    setErrorSincronizacion(null);
     if (!automatico) setError(null);
     let actualizados = 0;
     try {
       if (automatico) {
         actualizados = (await syncDrivinAutomatico(desde, hasta)).actualizados;
       } else {
-      for (let indice = 0; indice < cantidad; indice++) {
-        setAviso(`Sincronizando Drivin: día ${indice + 1} de ${cantidad}...`);
-        const dia = new Date(Date.parse(desde) + indice * 86400000).toISOString().slice(0, 10);
-        actualizados += (await syncDrivin(dia, dia)).actualizados;
+        setAviso("Sincronizando estados con Drivin...");
+        actualizados = (await syncDrivin(desde, hasta)).actualizados;
       }
-      }
-      await cargarPedidos(automatico);
+      await cargarPedidosActual.current(automatico);
+      setUltimaConsultaDrivin(new Date());
       if (!automatico) setAviso(`${actualizados} mandados actualizados desde Drivin.`);
     } catch (e) {
-      await cargarPedidos(automatico);
+      await cargarPedidosActual.current(automatico);
       if (!automatico) setAviso(actualizados ? `${actualizados} mandados actualizados antes de la interrupción.` : null);
-      setError(e instanceof Error ? e.message : "No se pudo sincronizar con Drivin");
+      setErrorSincronizacion(e instanceof Error ? e.message : "No se pudo sincronizar con Drivin");
     } finally {
       sincronizacionEnCurso.current = false;
       setSincronizando(false);
     }
-  }, [desde, hasta, cargarPedidos]);
+  }, [desde, hasta]);
 
   useEffect(() => {
     if (esHistorico) return;
-    const intervalo = setInterval(() => {
+    const alEstarVisible = () => {
       if (document.visibilityState === "visible") void sincronizar(true);
-    }, 5 * 60 * 1000);
-    return () => clearInterval(intervalo);
-  }, [puedeEditar, esHistorico, sincronizar]);
+    };
+    const inicial = setTimeout(alEstarVisible, 0);
+    const intervalo = setInterval(alEstarVisible, 150 * 1000);
+    document.addEventListener("visibilitychange", alEstarVisible);
+    return () => { clearTimeout(inicial); clearInterval(intervalo); document.removeEventListener("visibilitychange", alEstarVisible); };
+  }, [esHistorico, sincronizar]);
 
   return (
     <div className="mx-auto max-w-[1500px] pb-6">
@@ -181,6 +187,8 @@ export default function PedidosPage() {
       </PageHeader>
 
       <ErrorBanner message={error} />
+      <ErrorBanner message={errorSincronizacion} />
+      {!esHistorico && (sincronizando || ultimaConsultaDrivin) && <p role="status" className="mb-3 inline-flex items-center gap-2 text-xs font-medium text-brand-black/60"><RefreshCw className={`h-3.5 w-3.5 ${sincronizando ? "animate-spin text-brand-wine" : "text-emerald-700"}`} />{sincronizando ? "Actualizando estados de Drivin..." : `Última consulta a Drivin: ${ultimaConsultaDrivin?.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`}</p>}
       {aviso && <p role="status" className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">{aviso}</p>}
       {!esHistorico && desde && hasta && (Date.parse(hasta) - Date.parse(desde)) / 86400000 + 1 > 31 && <p role="status" className="mb-4 text-xs text-amber-700">La actualización automática de Drivin requiere un periodo de hasta 31 días.</p>}
       <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4"><Metric title="Resultados" value={visibles.length} icon={<Package className="h-5 w-5" />} /><Metric title="Pendientes en Drivin" value={visibles.filter((p) => !['approved', 'rejected'].includes(p.drivinEstadoEntrega ?? '')).length} icon={<Clock3 className="h-5 w-5" />} tone="amber" /><Metric title="Entregados confirmados" value={visibles.filter((p) => p.drivinEstadoEntrega === 'approved').length} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" /><Metric title="Rechazados" value={visibles.filter((p) => p.drivinEstadoEntrega === 'rejected').length} icon={<XCircle className="h-5 w-5" />} tone="red" /></div>
@@ -288,56 +296,80 @@ export default function PedidosPage() {
   );
 }
 
-/** Combobox con buscador: escribe para filtrar clientes por nombre o código. */
-function ClienteCombo({
-  clientes,
+function SelectorBuscable({
+  etiqueta,
+  opciones,
   value,
   onChange,
+  placeholder,
 }: {
-  clientes: Cliente[];
+  etiqueta: string;
+  opciones: { value: string; label: string; busqueda?: string }[];
   value: string;
   onChange: (id: string) => void;
+  placeholder: string;
 }) {
-  const [query, setQuery] = useState("");
+  const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busqueda, setBusqueda] = useState("");
   const [abierto, setAbierto] = useState(false);
-  const cerrarTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seleccionado = clientes.find((c) => c.id === value);
-
-  const filtrados = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const lista = !q
-      ? clientes
-      : clientes.filter((c) => [c.nombre, c.codigo, c.direccion, c.barrio, c.ciudad].some((valor) => valor?.toLowerCase().includes(q)));
-    return lista.slice(0, 50);
-  }, [clientes, query]);
+  const [indice, setIndice] = useState(-1);
+  const seleccionado = opciones.find((opcion) => opcion.value === value);
+  const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const coincidencias = opciones.filter((opcion) => normalizar(`${opcion.label} ${opcion.busqueda ?? ""}`).includes(normalizar(busqueda.trim()))).slice(0, 50);
+  const filtrados = value && !busqueda.trim() ? [...coincidencias, { value: "", label: "Quitar selección" }] : coincidencias;
+  const elegir = (idOpcion: string) => { onChange(idOpcion); setBusqueda(""); setIndice(-1); setAbierto(false); };
+  useEffect(() => {
+    if (abierto && indice >= 0) document.getElementById(`${id}-opcion-${indice}`)?.scrollIntoView({ block: "nearest" });
+  }, [abierto, id, indice]);
 
   return (
     <div className="relative">
       <input
-        value={abierto ? query : seleccionado ? `${seleccionado.codigo} — ${seleccionado.nombre}` : ""}
-        onChange={(e) => { setQuery(e.target.value); setAbierto(true); }}
-        onFocus={() => { setQuery(""); setAbierto(true); }}
-        onBlur={() => { cerrarTimeout.current = setTimeout(() => setAbierto(false), 150); }}
-        placeholder="Buscar cliente por nombre o dirección…"
-        className="w-full rounded-xl border border-brand-brown/20 px-3 py-2 text-sm outline-none focus:border-brand-amber"
+        ref={inputRef}
+        role="combobox"
+        aria-label={etiqueta}
+        aria-autocomplete="list"
+        aria-expanded={abierto}
+        aria-controls={`${id}-lista`}
+        aria-activedescendant={abierto && indice >= 0 && filtrados[indice] ? `${id}-opcion-${indice}` : undefined}
+        value={abierto ? busqueda : seleccionado?.label ?? ""}
+        onChange={(e) => { setBusqueda(e.target.value); setIndice(-1); setAbierto(true); }}
+        onFocus={() => { setBusqueda(""); setIndice(-1); setAbierto(true); }}
+        onBlur={() => { setAbierto(false); setIndice(-1); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setAbierto(true); setIndice((actual) => Math.min(actual + 1, filtrados.length - 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setIndice((actual) => Math.max(actual - 1, 0)); }
+          else if (e.key === "Enter" && abierto && filtrados.length) { e.preventDefault(); elegir(filtrados[indice < 0 ? 0 : indice].value); }
+          else if (e.key === "Escape" && abierto) { e.preventDefault(); e.stopPropagation(); setAbierto(false); }
+        }}
+        placeholder={placeholder}
+        className="w-full rounded-xl border border-brand-brown/20 px-3 py-2 pr-9 text-sm outline-none focus:border-brand-amber"
       />
+      <button type="button" aria-label={`${abierto ? "Cerrar" : "Abrir"} ${etiqueta.toLowerCase()}`} onMouseDown={(e) => e.preventDefault()} onClick={() => { if (abierto) setAbierto(false); else { setBusqueda(""); setIndice(-1); setAbierto(true); inputRef.current?.focus(); } }} className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-brand-black/55"><ChevronDown className="h-4 w-4" /></button>
       {abierto && (
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-brand-brown/20 bg-white shadow-lg"
+          id={`${id}-lista`}
+          role="listbox"
+          aria-label={etiqueta}
+          className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-brand-brown/20 bg-white shadow-lg"
         >
           {filtrados.length === 0 ? (
             <div className="px-3 py-2 text-sm text-brand-black/40">Sin resultados.</div>
           ) : (
-            filtrados.map((c) => (
+            filtrados.map((opcion, posicion) => (
               <button
-                key={c.id}
+                key={opcion.value}
+                id={`${id}-opcion-${posicion}`}
                 type="button"
-                onClick={() => { onChange(c.id); setQuery(""); setAbierto(false); }}
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-brand-cream-soft"
+                role="option"
+                aria-selected={opcion.value === value}
+                onMouseEnter={() => setIndice(posicion)}
+                onClick={() => elegir(opcion.value)}
+                className={`block w-full px-3 py-2 text-left text-sm ${posicion === indice ? "bg-brand-cream-soft" : "hover:bg-brand-cream-soft"}`}
               >
-                <span className="font-medium text-brand-black">{c.nombre}</span>{" "}
-                <span className="text-xs text-brand-black/40">{c.codigo}</span>
+                <span className="font-medium text-brand-black">{opcion.label}</span>
               </button>
             ))
           )}
@@ -481,32 +513,26 @@ function ModalPedido({
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Cliente</label>
-            <ClienteCombo clientes={clientes} value={form.clienteId} onChange={(id) => setForm({ ...form, clienteId: id })} />
+            <SelectorBuscable etiqueta="Cliente" placeholder="Buscar cliente por nombre o dirección…" opciones={clientes.map((cliente) => ({ value: cliente.id, label: `${cliente.codigo} — ${cliente.nombre}`, busqueda: [cliente.direccion, cliente.barrio, cliente.ciudad].filter(Boolean).join(" ") }))} value={form.clienteId} onChange={(id) => setForm({ ...form, clienteId: id })} />
             {clienteSeleccionado && (
-              <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-md border border-brand-brown/10 bg-brand-cream-soft/40 px-3 py-2 text-xs sm:grid-cols-2">
-                <div className="min-w-0 sm:col-span-2"><dt className="inline font-semibold text-brand-black/60">Dirección: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.direccion || "Sin dirección registrada"}</dd></div>
+              <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 rounded-md border border-brand-brown/10 bg-brand-cream-soft/40 px-3 py-2 text-xs">
+                <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Dirección: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.direccion || "Sin dirección registrada"}</dd></div>
                 <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Barrio: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.barrio || "—"}</dd></div>
-                <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Ciudad: </dt><dd className="inline break-words text-brand-black">{[clienteSeleccionado.ciudad, clienteSeleccionado.region].filter(Boolean).join(", ") || "—"}</dd></div>
-                {clienteSeleccionado.referencia && <div className="min-w-0 sm:col-span-2"><dt className="inline font-semibold text-brand-black/60">Referencia: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.referencia}</dd></div>}
+                <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Ciudad: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.ciudad || "—"}</dd></div>
+                {clienteSeleccionado.referencia && <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Referencia: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.referencia}</dd></div>}
                 {clienteSeleccionado.telefono && <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Teléfono: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.telefono}</dd></div>}
                 {clienteSeleccionado.email && <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Correo: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.email}</dd></div>}
-                {clienteSeleccionado.observaciones && <div className="min-w-0 sm:col-span-2"><dt className="inline font-semibold text-brand-black/60">Observaciones: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.observaciones}</dd></div>}
+                {clienteSeleccionado.observaciones && <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Observaciones: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.observaciones}</dd></div>}
               </dl>
             )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Punto de venta</label>
-            <select value={form.puntoVentaId} onChange={(e) => { const puntoVentaId = e.target.value; const punto = pdvs.find((item) => item.id === puntoVentaId); setForm({ ...form, puntoVentaId, domiciliarioId: "", schemaName: punto ? esquemaParaPunto(punto.nombre, esquemas) : "" }); }} className="w-full rounded-xl border border-brand-brown/20 px-3 py-2 text-sm outline-none focus:border-brand-amber">
-              <option value="">Punto de venta…</option>
-              {pdvs.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-            </select>
+            <SelectorBuscable etiqueta="Punto de venta" placeholder="Buscar punto de venta…" opciones={pdvs.map((punto) => ({ value: punto.id, label: punto.nombre }))} value={form.puntoVentaId} onChange={(puntoVentaId) => { const punto = pdvs.find((item) => item.id === puntoVentaId); setForm({ ...form, puntoVentaId, domiciliarioId: "", schemaName: punto ? esquemaParaPunto(punto.nombre, esquemas) : "" }); }} />
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Domiciliario</label>
-            <select value={form.domiciliarioId} onChange={(e) => setForm({ ...form, domiciliarioId: e.target.value })} className="w-full rounded-xl border border-brand-brown/20 px-3 py-2 text-sm outline-none focus:border-brand-amber">
-              <option value="">Domiciliario…</option>
-              {domiciliariosFiltrados.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
-            </select>
+            <SelectorBuscable etiqueta="Domiciliario" placeholder="Buscar domiciliario…" opciones={domiciliariosFiltrados.map((domiciliario) => ({ value: domiciliario.id, label: domiciliario.nombre }))} value={form.domiciliarioId} onChange={(domiciliarioId) => setForm({ ...form, domiciliarioId })} />
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Kilos</label>
@@ -514,10 +540,7 @@ function ModalPedido({
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Esquema Drivin</label>
-            <select value={form.schemaName} onChange={(e) => setForm({ ...form, schemaName: e.target.value })} className="w-full rounded-xl border border-brand-brown/20 px-3 py-2 text-sm outline-none focus:border-brand-amber">
-              <option value="">Auto por PDV…</option>
-              {esquemas.map((e) => <option key={e.code} value={e.name}>{e.name}</option>)}
-            </select>
+            <SelectorBuscable etiqueta="Esquema Drivin" placeholder="Buscar esquema Drivin…" opciones={esquemas.map((esquema) => ({ value: esquema.name, label: esquema.name, busqueda: esquema.code }))} value={form.schemaName} onChange={(schemaName) => setForm({ ...form, schemaName })} />
             {form.puntoVentaId && !form.schemaName && <p className="mt-1 text-xs text-amber-700">Sin coincidencia única; selecciona un esquema.</p>}
           </div>
           <div className="sm:col-span-2">

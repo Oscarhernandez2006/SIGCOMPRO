@@ -66,14 +66,14 @@ export interface EsquemaDrivin {
 }
 
 export function esquemaParaPunto(nombre: string, esquemas: EsquemaDrivin[]): string {
-  const normalizar = (valor: string) => valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  const normalizar = (valor: string) => valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\b(?:carnes\s+)?(?:santacruz|santa\s+cruz)\b/g, " ").replace(/\b(?:pdv|punto\s+de\s+venta|ruta|esquema)\b/g, " ").replace(/\b(?:iv|iii|ii|i)\b/g, (numero) => ({ i: "1", ii: "2", iii: "3", iv: "4" })[numero] ?? numero).trim().replace(/\s+/g, " ");
   const punto = normalizar(nombre);
   if (!punto) return "";
   const numeros = punto.match(/\d+/g) ?? [];
   const candidatos = esquemas.filter((esquema) => {
     const nombreEsquema = normalizar(esquema.name);
     const numerosEsquema = nombreEsquema.match(/\d+/g) ?? [];
-    return numeros.join(",") === numerosEsquema.join(",") && (` ${nombreEsquema} `.includes(` ${punto} `) || ` ${punto} `.includes(` ${nombreEsquema} `));
+    return !!nombreEsquema && numeros.join(",") === numerosEsquema.join(",") && (` ${nombreEsquema} `.includes(` ${punto} `) || ` ${punto} `.includes(` ${nombreEsquema} `));
   });
   const exactos = candidatos.filter((esquema) => normalizar(esquema.name) === punto);
   return exactos.length === 1 ? exactos[0].name : exactos.length === 0 && candidatos.length === 1 ? candidatos[0].name : "";
