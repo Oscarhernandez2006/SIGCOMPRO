@@ -43,7 +43,9 @@ export type DemoNovedad =
   | "co-cia-puntos"
   | "motivo-sin-gestion"
   | "factura-compartida"
-  | "factura-manual";
+  | "factura-manual"
+  | "run-errands-cliente-esquema"
+  | "run-errands-seguimiento";
 
 export interface Novedad {
   id: string;
@@ -580,6 +582,36 @@ export const NOVEDADES: VersionNovedades[] = [
         ],
         nota: "Para varias comandas con una sola factura sigue el enlace «Factura de otra comanda ($0)» con clave dinámica.",
         demo: "factura-manual",
+      },
+    ],
+  },
+  {
+    version: "2026-12-02b",
+    fecha: "2 de diciembre de 2026",
+    novedades: [
+      {
+        id: "run-errands-cliente-esquema",
+        modulo: "Run Errands · Pedidos",
+        titulo: "Datos del cliente y esquema por punto",
+        resumen: "Al crear un mandado se ven los datos de entrega y se propone el esquema Drivin del punto de venta.",
+        puntos: [
+          "Al elegir el cliente aparecen su dirección, barrio, ciudad y datos de contacto disponibles.",
+          "Al elegir un punto se selecciona su esquema Drivin, diferenciando los puntos con números distintos.",
+          "Si no hay una coincidencia única, selecciona el esquema manualmente.",
+        ],
+        demo: "run-errands-cliente-esquema",
+      },
+      {
+        id: "run-errands-seguimiento",
+        modulo: "Run Errands",
+        titulo: "Seguimiento y dashboard unificados",
+        resumen: "Los mandados y sus cierres de Drivin se consultan en una sola página, con un dashboard más completo.",
+        puntos: [
+          "Run Errands reúne las acciones y estados que estaban en Despacho.",
+          "Con la página visible, los cierres de Drivin se actualizan cada cinco minutos para periodos de hasta 31 días.",
+          "El dashboard agrupa cierres, estados, actividad por punto e incidencias.",
+        ],
+        demo: "run-errands-seguimiento",
       },
     ],
   },

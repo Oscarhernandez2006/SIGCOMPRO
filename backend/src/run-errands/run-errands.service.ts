@@ -192,6 +192,7 @@ function mapPedido(r: Record<string, unknown>): RunErrandsPedido {
 export class RunErrandsService implements OnModuleInit {
   private readonly logger = new Logger(RunErrandsService.name);
   private drivinIp: { ip: string; ts: number } | null = null;
+  private readonly sincronizacionesAutomaticas = new Map<string, { hasta: number; enCurso: boolean; tarea: Promise<{ actualizados: number }> }>();
 
   constructor(
     @Inject(PG_POOL) private readonly pool: Pool,
@@ -991,15 +992,18 @@ export class RunErrandsService implements OnModuleInit {
     }
   }
 
-  // Empareja el nombre del PDV con el nombre del esquema de Drivin (match
-  // insensible a tildes/mayúsculas, igual que en SIGROUTE).
   private emparejarEsquemaDrivin(pdvNombre: string, esquemas: { code: string; name: string }[]): string | null {
-    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
-    const n = norm(pdvNombre);
-    const exacto = esquemas.find((e) => norm(e.name) === n);
-    if (exacto) return exacto.name;
-    const parcial = esquemas.find((e) => norm(e.name).includes(n) || n.includes(norm(e.name)));
-    return parcial?.name ?? null;
+    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+    const punto = norm(pdvNombre);
+    if (!punto) return null;
+    const numeros = punto.match(/\d+/g) ?? [];
+    const candidatos = esquemas.filter((esquema) => {
+      const nombre = norm(esquema.name);
+      const numerosEsquema = nombre.match(/\d+/g) ?? [];
+      return numeros.join(',') === numerosEsquema.join(',') && (` ${nombre} `.includes(` ${punto} `) || ` ${punto} `.includes(` ${nombre} `));
+    });
+    const exactos = candidatos.filter((esquema) => norm(esquema.name) === punto);
+    return exactos.length === 1 ? exactos[0].name : exactos.length === 0 && candidatos.length === 1 ? candidatos[0].name : null;
   }
 
   private async enviarPedidoADrivin(pedido: RunErrandsPedido, schemaName: string | null): Promise<RunErrandsPedido> {
@@ -1042,6 +1046,25 @@ export class RunErrandsService implements OnModuleInit {
       [pedido.id, drivin.ok ? 'ENVIADO' : 'ERROR', drivin.mensaje ?? null, schemaName],
     );
     return this.obtenerPedido(pedido.id);
+  }
+
+  async syncDrivinAutomatico(desde: string, hasta: string): Promise<{ actualizados: number }> {
+    const fechaValida = (valor: string) => typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor) && Number.isFinite(Date.parse(valor)) && new Date(valor).toISOString().slice(0, 10) === valor;
+    const dias = (Date.parse(hasta) - Date.parse(desde)) / 86400000 + 1;
+    if (!fechaValida(desde) || !fechaValida(hasta) || dias < 1 || dias > 31) throw new BadRequestException('Selecciona un periodo válido de hasta 31 días.');
+    const clave = `${desde}:${hasta}`;
+    const ahora = Date.now();
+    const existente = this.sincronizacionesAutomaticas.get(clave);
+    if (existente && (existente.enCurso || existente.hasta > ahora)) return existente.tarea;
+    for (const [periodo, estado] of this.sincronizacionesAutomaticas) if (!estado.enCurso && estado.hasta <= ahora) this.sincronizacionesAutomaticas.delete(periodo);
+    if (this.sincronizacionesAutomaticas.size >= 32) throw new BadRequestException('Hay demasiadas sincronizaciones automáticas; intenta de nuevo más tarde.');
+    const tarea = this.syncDrivin(desde, hasta).then((resultado) => {
+      const estado = this.sincronizacionesAutomaticas.get(clave);
+      if (estado) estado.enCurso = false;
+      return resultado;
+    }).catch((error) => { this.sincronizacionesAutomaticas.delete(clave); throw error; });
+    this.sincronizacionesAutomaticas.set(clave, { hasta: ahora + 5 * 60 * 1000, enCurso: true, tarea });
+    return tarea;
   }
 
   async syncDrivin(desdeISO: string, hastaISO: string): Promise<{ actualizados: number }> {

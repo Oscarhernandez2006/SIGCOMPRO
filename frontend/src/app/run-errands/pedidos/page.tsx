@@ -8,8 +8,8 @@ import { getUsuario } from "@/lib/auth";
 import { puedeAccion } from "@/lib/permisos";
 import { ApiError } from "@/lib/api";
 import {
-  getPedidos, crearPedidosLote, actualizarPedido, cambiarEstadoPedido, reenviarDrivin, syncDrivin,
-  getClientes, getPuntosVenta, getDomiciliarios, getEsquemasDrivin,
+  getPedidos, crearPedidosLote, actualizarPedido, cambiarEstadoPedido, reenviarDrivin, syncDrivin, syncDrivinAutomatico,
+  getClientes, getPuntosVenta, getDomiciliarios, getEsquemasDrivin, esquemaParaPunto,
   type Pedido, type Cliente, type PuntoVenta, type Domiciliario, type EsquemaDrivin,
 } from "@/lib/runErrandsApi";
 
@@ -124,39 +124,51 @@ export default function PedidosPage() {
     catch (e) { setError(e instanceof Error ? e.message : "No se pudo reenviar a Drivin."); }
   }
 
-  async function sincronizar() {
+  const sincronizar = useCallback(async (automatico = false) => {
     if (sincronizacionEnCurso.current) return;
-    if (!desde || !hasta || desde > hasta) { setError("Selecciona un periodo válido para sincronizar."); return; }
+    if (!desde || !hasta || desde > hasta) { if (!automatico) setError("Selecciona un periodo válido para sincronizar."); return; }
     const cantidad = Math.round((Date.parse(hasta) - Date.parse(desde)) / 86400000) + 1;
-    if (!Number.isFinite(cantidad) || cantidad > 31) { setError("Sincroniza periodos de hasta 31 días."); return; }
+    if (!Number.isFinite(cantidad) || cantidad > 31) { if (!automatico) setError("Sincroniza periodos de hasta 31 días."); return; }
     sincronizacionEnCurso.current = true;
     setSincronizando(true);
-    setError(null);
+    if (!automatico) setError(null);
     let actualizados = 0;
     try {
+      if (automatico) {
+        actualizados = (await syncDrivinAutomatico(desde, hasta)).actualizados;
+      } else {
       for (let indice = 0; indice < cantidad; indice++) {
         setAviso(`Sincronizando Drivin: día ${indice + 1} de ${cantidad}...`);
         const dia = new Date(Date.parse(desde) + indice * 86400000).toISOString().slice(0, 10);
         actualizados += (await syncDrivin(dia, dia)).actualizados;
       }
-      await cargarPedidos();
-      setAviso(`${actualizados} mandados actualizados desde Drivin.`);
+      }
+      await cargarPedidos(automatico);
+      if (!automatico) setAviso(`${actualizados} mandados actualizados desde Drivin.`);
     } catch (e) {
-      await cargarPedidos();
-      setAviso(actualizados ? `${actualizados} mandados actualizados antes de la interrupción.` : null);
+      await cargarPedidos(automatico);
+      if (!automatico) setAviso(actualizados ? `${actualizados} mandados actualizados antes de la interrupción.` : null);
       setError(e instanceof Error ? e.message : "No se pudo sincronizar con Drivin");
     } finally {
       sincronizacionEnCurso.current = false;
       setSincronizando(false);
     }
-  }
+  }, [desde, hasta, cargarPedidos]);
+
+  useEffect(() => {
+    if (esHistorico) return;
+    const intervalo = setInterval(() => {
+      if (document.visibilityState === "visible") void sincronizar(true);
+    }, 5 * 60 * 1000);
+    return () => clearInterval(intervalo);
+  }, [puedeEditar, esHistorico, sincronizar]);
 
   return (
     <div className="mx-auto max-w-[1500px] pb-6">
       <PageHeader title={esHistorico ? "Históricos" : esDespacho ? "Despacho" : "Run-Errands"} icon={esHistorico ? <History className="h-6 w-6" /> : esDespacho ? <Truck className="h-6 w-6" /> : <Package className="h-6 w-6" />}>
           <IconAction label="Actualizar listado" onClick={() => void cargarPedidos()} disabled={loading}><RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /></IconAction>
           {puedeEditar && (
-            <button onClick={sincronizar} disabled={sincronizando} className={secondaryClass}>
+            <button onClick={() => void sincronizar()} disabled={sincronizando} className={secondaryClass}>
               <RefreshCw className={`h-4 w-4 ${sincronizando ? "animate-spin" : ""}`} />
               {sincronizando ? "Sincronizando…" : "Sincronizar con Drivin"}
             </button>
@@ -170,6 +182,7 @@ export default function PedidosPage() {
 
       <ErrorBanner message={error} />
       {aviso && <p role="status" className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">{aviso}</p>}
+      {!esHistorico && desde && hasta && (Date.parse(hasta) - Date.parse(desde)) / 86400000 + 1 > 31 && <p role="status" className="mb-4 text-xs text-amber-700">La actualización automática de Drivin requiere un periodo de hasta 31 días.</p>}
       <div className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4"><Metric title="Resultados" value={visibles.length} icon={<Package className="h-5 w-5" />} /><Metric title="Pendientes en Drivin" value={visibles.filter((p) => !['approved', 'rejected'].includes(p.drivinEstadoEntrega ?? '')).length} icon={<Clock3 className="h-5 w-5" />} tone="amber" /><Metric title="Entregados confirmados" value={visibles.filter((p) => p.drivinEstadoEntrega === 'approved').length} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" /><Metric title="Rechazados" value={visibles.filter((p) => p.drivinEstadoEntrega === 'rejected').length} icon={<XCircle className="h-5 w-5" />} tone="red" /></div>
 
       <div className="mt-4 flex flex-wrap gap-2">
@@ -372,6 +385,7 @@ function ModalPedido({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const clienteSeleccionado = clientes.find((cliente) => cliente.id === form.clienteId);
   const domiciliariosFiltrados = useMemo(
     () => (form.puntoVentaId ? domiciliarios.filter((d) => d.todosLosPuntos || d.puntoVentaId === form.puntoVentaId) : domiciliarios),
     [domiciliarios, form.puntoVentaId],
@@ -468,10 +482,21 @@ function ModalPedido({
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Cliente</label>
             <ClienteCombo clientes={clientes} value={form.clienteId} onChange={(id) => setForm({ ...form, clienteId: id })} />
+            {clienteSeleccionado && (
+              <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-md border border-brand-brown/10 bg-brand-cream-soft/40 px-3 py-2 text-xs sm:grid-cols-2">
+                <div className="min-w-0 sm:col-span-2"><dt className="inline font-semibold text-brand-black/60">Dirección: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.direccion || "Sin dirección registrada"}</dd></div>
+                <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Barrio: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.barrio || "—"}</dd></div>
+                <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Ciudad: </dt><dd className="inline break-words text-brand-black">{[clienteSeleccionado.ciudad, clienteSeleccionado.region].filter(Boolean).join(", ") || "—"}</dd></div>
+                {clienteSeleccionado.referencia && <div className="min-w-0 sm:col-span-2"><dt className="inline font-semibold text-brand-black/60">Referencia: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.referencia}</dd></div>}
+                {clienteSeleccionado.telefono && <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Teléfono: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.telefono}</dd></div>}
+                {clienteSeleccionado.email && <div className="min-w-0"><dt className="inline font-semibold text-brand-black/60">Correo: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.email}</dd></div>}
+                {clienteSeleccionado.observaciones && <div className="min-w-0 sm:col-span-2"><dt className="inline font-semibold text-brand-black/60">Observaciones: </dt><dd className="inline break-words text-brand-black">{clienteSeleccionado.observaciones}</dd></div>}
+              </dl>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Punto de venta</label>
-            <select value={form.puntoVentaId} onChange={(e) => setForm({ ...form, puntoVentaId: e.target.value, domiciliarioId: "" })} className="w-full rounded-xl border border-brand-brown/20 px-3 py-2 text-sm outline-none focus:border-brand-amber">
+            <select value={form.puntoVentaId} onChange={(e) => { const puntoVentaId = e.target.value; const punto = pdvs.find((item) => item.id === puntoVentaId); setForm({ ...form, puntoVentaId, domiciliarioId: "", schemaName: punto ? esquemaParaPunto(punto.nombre, esquemas) : "" }); }} className="w-full rounded-xl border border-brand-brown/20 px-3 py-2 text-sm outline-none focus:border-brand-amber">
               <option value="">Punto de venta…</option>
               {pdvs.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
             </select>
@@ -493,6 +518,7 @@ function ModalPedido({
               <option value="">Auto por PDV…</option>
               {esquemas.map((e) => <option key={e.code} value={e.name}>{e.name}</option>)}
             </select>
+            {form.puntoVentaId && !form.schemaName && <p className="mt-1 text-xs text-amber-700">Sin coincidencia única; selecciona un esquema.</p>}
           </div>
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Observaciones</label>

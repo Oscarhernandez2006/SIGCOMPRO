@@ -65,6 +65,20 @@ export interface EsquemaDrivin {
   name: string;
 }
 
+export function esquemaParaPunto(nombre: string, esquemas: EsquemaDrivin[]): string {
+  const normalizar = (valor: string) => valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  const punto = normalizar(nombre);
+  if (!punto) return "";
+  const numeros = punto.match(/\d+/g) ?? [];
+  const candidatos = esquemas.filter((esquema) => {
+    const nombreEsquema = normalizar(esquema.name);
+    const numerosEsquema = nombreEsquema.match(/\d+/g) ?? [];
+    return numeros.join(",") === numerosEsquema.join(",") && (` ${nombreEsquema} `.includes(` ${punto} `) || ` ${punto} `.includes(` ${nombreEsquema} `));
+  });
+  const exactos = candidatos.filter((esquema) => normalizar(esquema.name) === punto);
+  return exactos.length === 1 ? exactos[0].name : exactos.length === 0 && candidatos.length === 1 ? candidatos[0].name : "";
+}
+
 export interface DashboardRunErrands {
   totalPedidos: number;
   totalKilos: number;
@@ -184,6 +198,8 @@ export const reenviarDrivin = (id: string) =>
   apiFetch<Pedido>(`${base}/pedidos/${id}/reenviar-drivin`, { method: "POST" });
 export const syncDrivin = (desde: string, hasta: string) =>
   apiFetch<{ actualizados: number }>(`${base}/pedidos/sync-drivin`, { method: "POST", body: JSON.stringify({ desde, hasta }) });
+export const syncDrivinAutomatico = (desde: string, hasta: string) =>
+  apiFetch<{ actualizados: number }>(`${base}/pedidos/sync-drivin-auto`, { method: "POST", body: JSON.stringify({ desde, hasta }) });
 export const eliminarPedido = (id: string) => apiFetch<{ ok: true }>(`${base}/pedidos/${id}`, { method: "DELETE" });
 
 // ── Dashboard ────────────────────────────────────────────────────────────

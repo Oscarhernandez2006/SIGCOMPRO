@@ -243,6 +243,11 @@ export class RunErrandsController {
     return this.svc.syncDrivin(body.desde, body.hasta);
   }
 
+  @Post('pedidos/sync-drivin-auto')
+  sincronizarDrivinAutomatico(@Body() body: { desde: string; hasta: string }) {
+    return this.svc.syncDrivinAutomatico(body?.desde, body?.hasta);
+  }
+
   @Delete('pedidos/:id')
   @Permisos('run_errands.editar')
   eliminarPedido(@Param('id') id: string) {

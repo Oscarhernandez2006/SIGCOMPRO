@@ -36,6 +36,8 @@ import permisoProductos from "./demos/permiso-productos";
 import botonExtension from "./demos/boton-extension";
 import facturaCompartida from "./demos/factura-compartida";
 import facturaManual from "./demos/factura-manual";
+import runErrandsClienteEsquema from "./demos/run-errands-cliente-esquema";
+import runErrandsSeguimiento from "./demos/run-errands-seguimiento";
 import rechazadosHistoricos from "./demos/rechazados-historicos";
 import estadoAlertaDespacho from "./demos/estado-alerta-despacho";
 import facturaSiesa from "./demos/factura-siesa";
@@ -78,6 +80,8 @@ const DEMOS: Record<DemoNovedad, DemoDef> = {
   "motivo-sin-gestion": motivoSinGestion,
   "factura-compartida": facturaCompartida,
   "factura-manual": facturaManual,
+  "run-errands-cliente-esquema": runErrandsClienteEsquema,
+  "run-errands-seguimiento": runErrandsSeguimiento,
 };
 
 type Item = Novedad & { version: string; fecha: string };
