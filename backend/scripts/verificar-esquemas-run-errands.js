@@ -42,6 +42,39 @@ test('los 15 puntos de Run Errands coinciden con sus esquemas reales', () => {
   }
 });
 
+test('la lista conserva los posteriores en espera aunque queden fuera del filtro de fechas', async () => {
+  const instancia = Object.create(RunErrandsService.prototype);
+  let consulta;
+  instancia.pool = { query: async (sql, params) => { consulta = { sql, params }; return { rows: [] }; } };
+  await instancia.listarPedidos({ desde: '2026-12-03', hasta: '2026-12-03' });
+  assert.match(consulta.sql, /COALESCE\(pe\.programado_drivin_en, pe\.fecha\)/);
+  assert.equal((consulta.sql.match(/OR pe\.drivin_estado_envio = 'PROGRAMADO'/g) ?? []).length, 2);
+  assert.deepEqual(consulta.params, ['2026-12-03', '2026-12-03']);
+});
+
+test('las observaciones de Run Errands se envían al campo Comentarios de Drivin', async () => {
+  const instancia = Object.create(RunErrandsService.prototype);
+  let payload;
+  let actualizado;
+  instancia.listarEsquemasDrivin = async () => [{ code: 'SCHEMA-1', name: 'PDV La 93 Carnes Santacruz' }];
+  instancia.sincronizarClienteDrivin = async () => ({ ok: true });
+  instancia.llamarDrivin = async (_ruta, body) => { payload = body; return { ok: true }; };
+  instancia.pool = { query: async (_sql, params) => { actualizado = params; return { rowCount: 1, rows: [] }; } };
+  instancia.obtenerPedido = async (id) => ({ id });
+  const pedido = {
+    id: 'pedido-prueba', numeroPedido: 'OSRun02846', observaciones: 'Asignar a Milton Olivares - 30-11',
+    kilos: 1, fecha: '2026-12-03T15:00:00.000Z', programadoDrivinEn: '2026-12-04T13:30:00.000Z',
+    cliente: { codigo: 'CLI-1', nombre: 'Cliente de prueba' },
+  };
+  await instancia.enviarPedidoADrivin(pedido, 'PDV La 93 Carnes Santacruz');
+  assert.equal(payload.clients[0].orders[0].comments, pedido.observaciones);
+  assert.equal(payload.clients[0].orders[0].description, 'Mandado OSRun02846');
+  assert.equal(payload.clients[0].orders[0].delivery_date, '2026-12-04');
+  assert.equal(payload.clients[0].orders[0].deploy_date, '2026-12-04');
+  assert.equal(payload.clients[0].orders[0].items[0].description, 'Mandado OSRun02846');
+  assert.deepEqual(actualizado, ['pedido-prueba', 'ENVIADO', null, 'PDV La 93 Carnes Santacruz']);
+});
+
 test('sincronización automática comparte peticiones y respeta el intervalo', async () => {
   const instancia = Object.create(RunErrandsService.prototype);
   instancia.sincronizacionesAutomaticas = new Map();
@@ -81,7 +114,10 @@ test('sincroniza cierres realizados después del día de creación del mandado',
   const diasConsultados = [];
   let cambios = [];
   instancia.pool = { query: async (sql, params) => {
-    if (sql.includes('SELECT id, numero_pedido')) return { rows: [{ id: 'pedido-1', numero_pedido: 'TEST-1', dia: '2026-12-01' }] };
+    if (sql.includes('SELECT id, numero_pedido')) {
+      assert.match(sql, /COALESCE\(programado_drivin_en, fecha\)/);
+      return { rows: [{ id: 'pedido-1', numero_pedido: 'TEST-1', dia: '2026-12-01' }] };
+    }
     if (sql.includes('UPDATE run_errands_pedidos')) { cambios = JSON.parse(params[0]); return { rows: [] }; }
     throw new Error('Consulta inesperada');
   } };
@@ -115,4 +151,71 @@ test('la caché automática vence a los dos minutos y medio', async (contexto) =
   contexto.mock.timers.tick(1);
   await instancia.syncDrivinAutomatico('2026-12-01', '2026-12-03');
   assert.equal(llamadas, 2);
+});
+
+test('un mandado posterior queda programado y no se envía al crearlo', async (contexto) => {
+  contexto.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-03T15:00:00Z') });
+  const instancia = Object.create(RunErrandsService.prototype);
+  let insert;
+  let enviados = 0;
+  instancia.listarEsquemasDrivin = async () => [{ code: '93', name: 'PDV La 93 Carnes Santacruz' }];
+  instancia.siguienteNumeroPedido = async () => 'OSRun12345';
+  instancia.emparejarEsquemaDrivin = () => 'PDV La 93 Carnes Santacruz';
+  instancia.pool = { query: async (sql, params) => {
+    if (sql.includes('SELECT nombre FROM run_errands_puntos_venta')) return { rows: [{ nombre: 'Carnes Santacruz La 93' }] };
+    assert.ok(sql.includes('programado_drivin_en'));
+    insert = params;
+    return { rowCount: 1, rows: [] };
+  } };
+  instancia.obtenerPedido = async (id) => ({ id, numeroPedido: 'OSRun12345', drivinEstadoEnvio: 'PROGRAMADO' });
+  instancia.enviarPedidoADrivin = async () => { enviados++; throw new Error('Un posterior no debe enviarse al crear'); };
+  const creados = await instancia.crearPedidos([{
+    clienteId: 'cliente-1', puntoVentaId: 'pdv-1', posterior: true,
+    fechaEnvioDrivin: '2026-12-04', horaEnvioDrivin: '08:30',
+  }], 'usuario');
+  assert.equal(enviados, 0);
+  assert.equal(insert[9], 'PROGRAMADO');
+  assert.equal(insert[11], 'PDV La 93 Carnes Santacruz');
+  assert.equal(new Date(insert[12]).toISOString(), '2026-12-04T13:30:00.000Z');
+  assert.equal(creados[0].drivinEstadoEnvio, 'PROGRAMADO');
+});
+
+test('el job reclama los programados vencidos y los envía una sola vez', async () => {
+  const instancia = Object.create(RunErrandsService.prototype);
+  let consultas = 0;
+  let envios = 0;
+  instancia.pool = { query: async (sql) => {
+    assert.match(sql, /FOR UPDATE SKIP LOCKED/);
+    assert.match(sql, /drivin_estado_envio = 'PROGRAMADO'/);
+    assert.match(sql, /programado_drivin_en <= now\(\)/);
+    consultas++;
+    return { rows: [{ id: 'pedido-posterior' }] };
+  } };
+  instancia.obtenerPedido = async () => ({ id: 'pedido-posterior', drivinSchemaName: 'PDV La 93 Carnes Santacruz' });
+  instancia.enviarPedidoADrivin = async (_pedido, esquema) => { assert.equal(esquema, 'PDV La 93 Carnes Santacruz'); envios++; return { estado: 'REVISADO', drivinEstadoEnvio: 'ENVIADO' }; };
+  assert.equal(await instancia.enviarPedidosProgramados(), 1);
+  assert.equal(consultas, 1);
+  assert.equal(envios, 1);
+});
+
+test('cancelar un posterior lo quita de la cola y no llama a cancelar Drivin', async () => {
+  const instancia = Object.create(RunErrandsService.prototype);
+  let consulta;
+  let cancelacionesDrivin = 0;
+  instancia.obtenerPedido = async () => ({ id: 'pedido-posterior', estado: 'REVISADO', drivinEstadoEnvio: 'PROGRAMADO' });
+  instancia.pool = { query: async (sql, params) => { consulta = { sql, params }; return { rowCount: 1, rows: [] }; } };
+  instancia.cancelarPedidoDrivin = async () => { cancelacionesDrivin++; };
+  await instancia.cambiarEstadoPedido('pedido-posterior', 'CANCELADO');
+  assert.match(consulta.sql, /drivin_estado_envio = 'PROGRAMADO' THEN 'CANCELADO'/);
+  assert.deepEqual(consulta.params, ['pedido-posterior', 'CANCELADO']);
+  assert.equal(cancelacionesDrivin, 0);
+});
+
+test('fecha de envío posterior debe ser futura y válida en hora de Bogotá', async (contexto) => {
+  contexto.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-03T15:00:00Z') });
+  const instancia = Object.create(RunErrandsService.prototype);
+  assert.equal(instancia.validarProgramacionDrivin('2026-12-04', '08:30').toISOString(), '2026-12-04T13:30:00.000Z');
+  for (const [fecha, hora] of [['2026-12-02', '08:30'], ['2026-12-04', '25:00'], ['2026-02-30', '08:30'], [undefined, '08:30']]) {
+    assert.throws(() => instancia.validarProgramacionDrivin(fecha, hora), /fecha|hora|futuro/i);
+  }
 });

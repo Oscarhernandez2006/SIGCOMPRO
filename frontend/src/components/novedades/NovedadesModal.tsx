@@ -40,6 +40,7 @@ import runErrandsClienteEsquema from "./demos/run-errands-cliente-esquema";
 import runErrandsSeguimiento from "./demos/run-errands-seguimiento";
 import runErrandsSelectores from "./demos/run-errands-selectores";
 import runErrandsSync from "./demos/run-errands-sync";
+import runErrandsPosteriores from "./demos/run-errands-posteriores";
 import rechazadosHistoricos from "./demos/rechazados-historicos";
 import estadoAlertaDespacho from "./demos/estado-alerta-despacho";
 import facturaSiesa from "./demos/factura-siesa";
@@ -86,6 +87,7 @@ const DEMOS: Record<DemoNovedad, DemoDef> = {
   "run-errands-seguimiento": runErrandsSeguimiento,
   "run-errands-selectores": runErrandsSelectores,
   "run-errands-sync": runErrandsSync,
+  "run-errands-posteriores": runErrandsPosteriores,
 };
 
 type Item = Novedad & { version: string; fecha: string };

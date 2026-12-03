@@ -197,9 +197,11 @@ export class RunErrandsController {
       pedidos?: {
         clienteId: string; puntoVentaId?: string | null; domiciliarioId?: string | null;
         kilos?: number; estado?: string; observaciones?: string; schemaName?: string;
+        posterior?: boolean; fechaEnvioDrivin?: string; horaEnvioDrivin?: string;
       }[];
       clienteId?: string; puntoVentaId?: string | null; domiciliarioId?: string | null;
       kilos?: number; estado?: string; observaciones?: string; schemaName?: string;
+      posterior?: boolean; fechaEnvioDrivin?: string; horaEnvioDrivin?: string;
     },
     @Req() req: Request & { user?: JwtPayload },
   ) {

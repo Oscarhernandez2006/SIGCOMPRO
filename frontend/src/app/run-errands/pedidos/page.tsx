@@ -15,6 +15,11 @@ import {
 
 const ESTADOS = ["REVISADO", "EN_PROCESO", "ENTREGADO", "CANCELADO"];
 const fechaBogota = (dias = 0) => new Date(Date.now() - dias * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+function proximaHoraBogota() {
+  const partes = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(Date.now() + 5 * 60 * 1000));
+  const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? "00";
+  return { fecha: `${valor("year")}-${valor("month")}-${valor("day")}`, hora: `${valor("hour")}:${valor("minute")}` };
+}
 const LABEL_ESTADO: Record<string, string> = { REVISADO: "Revisado", EN_PROCESO: "En proceso", ENTREGADO: "Entregado", CANCELADO: "Cancelado" };
 
 const ESTADO_COLOR: Record<string, string> = {
@@ -31,8 +36,11 @@ interface FilaForm {
   kilos: string;
   observaciones: string;
   schemaName: string;
+  posterior: boolean;
+  fechaEnvioDrivin: string;
+  horaEnvioDrivin: string;
 }
-const FILA_VACIA: FilaForm = { clienteId: "", puntoVentaId: "", domiciliarioId: "", kilos: "1", observaciones: "", schemaName: "" };
+const FILA_VACIA: FilaForm = { clienteId: "", puntoVentaId: "", domiciliarioId: "", kilos: "1", observaciones: "", schemaName: "", posterior: false, fechaEnvioDrivin: "", horaEnvioDrivin: "" };
 
 export default function PedidosPage() {
   const pathname = usePathname();
@@ -222,7 +230,7 @@ export default function PedidosPage() {
                 <th className="px-4 py-2.5">Domiciliario</th>
                 <th className="px-4 py-2.5 text-right">Kg</th>
                 <th className="px-4 py-2.5">Estado</th>
-                <th className="px-4 py-2.5">Drivin</th>
+                <th className="px-4 py-2.5">Envío a Drivin</th>
                 <th className="px-4 py-2.5">Cierre en Drivin</th>
                 {puedeEditar && !esHistorico && <th className="px-4 py-2.5" />}
               </tr>
@@ -248,11 +256,12 @@ export default function PedidosPage() {
                     <span
                       title={p.drivinMensajeEnvio ?? ""}
                       className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        p.drivinEstadoEnvio === "ENVIADO" ? "bg-sky-50 text-sky-700" : p.drivinEstadoEnvio === "ERROR" ? "bg-rose-50 text-rose-700" : "bg-brand-black/5 text-brand-black/50"
+                        p.drivinEstadoEnvio === "ENVIADO" ? "bg-sky-50 text-sky-700" : p.drivinEstadoEnvio === "ERROR" ? "bg-rose-50 text-rose-700" : p.drivinEstadoEnvio === "PROGRAMADO" ? "bg-amber-50 text-amber-800" : p.drivinEstadoEnvio === "ENVIANDO" ? "bg-blue-50 text-blue-700" : "bg-brand-black/5 text-brand-black/50"
                       }`}
                     >
-                      {p.drivinEstadoEnvio}
+                      {p.drivinEstadoEnvio === "PROGRAMADO" ? "En espera" : p.drivinEstadoEnvio === "ENVIANDO" ? "Enviando…" : p.drivinEstadoEnvio}
                     </span>
+                    {p.drivinEstadoEnvio === "PROGRAMADO" && p.programadoDrivinEn && <p className="mt-1 whitespace-nowrap text-xs text-amber-800">{new Date(p.programadoDrivinEn).toLocaleString("es-CO", { timeZone: "America/Bogota", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</p>}
                   </td>
                   <td className="px-4 py-2">
                     <span className={`inline-block rounded-md px-2 py-1 text-xs font-semibold ${["approved", "rejected"].includes(p.drivinEstadoEntrega ?? "") ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
@@ -410,6 +419,9 @@ function ModalPedido({
           kilos: String(editando.kilos ?? 1),
           observaciones: editando.observaciones ?? "",
           schemaName: editando.drivinSchemaName ?? "",
+          posterior: false,
+          fechaEnvioDrivin: "",
+          horaEnvioDrivin: "",
         }
       : FILA_VACIA,
   );
@@ -431,7 +443,7 @@ function ModalPedido({
     setError(null);
     setCola((prev) => [...prev, form]);
     // Conserva PDV/domiciliario/esquema (suele ser el mismo lote) y limpia el resto.
-    setForm((f) => ({ ...FILA_VACIA, puntoVentaId: f.puntoVentaId, domiciliarioId: f.domiciliarioId, schemaName: f.schemaName }));
+    setForm((f) => ({ ...FILA_VACIA, puntoVentaId: f.puntoVentaId, domiciliarioId: f.domiciliarioId, schemaName: f.schemaName, posterior: f.posterior, fechaEnvioDrivin: f.fechaEnvioDrivin, horaEnvioDrivin: f.horaEnvioDrivin }));
   }
 
   function quitarDeCola(idx: number) {
@@ -450,6 +462,9 @@ function ModalPedido({
       kilos: Number(f.kilos) || 1,
       observaciones: f.observaciones.trim() || undefined,
       schemaName: f.schemaName || undefined,
+      posterior: f.posterior,
+      fechaEnvioDrivin: f.posterior ? f.fechaEnvioDrivin : undefined,
+      horaEnvioDrivin: f.posterior ? f.horaEnvioDrivin : undefined,
     };
   }
 
@@ -482,6 +497,11 @@ function ModalPedido({
       setError("Agrega al menos un mandado.");
       return;
     }
+    const filaPosteriorInvalida = filas.find((fila) => fila.posterior && (!fila.fechaEnvioDrivin || !fila.horaEnvioDrivin || Date.parse(`${fila.fechaEnvioDrivin}T${fila.horaEnvioDrivin}:00-05:00`) <= Date.now()));
+    if (filaPosteriorInvalida) {
+      setError("Elige una fecha y hora futuras para enviar el mandado posterior a Drivin.");
+      return;
+    }
     setGuardando(true);
     try {
       await crearPedidosLote(filas.map(filaAPayload));
@@ -494,6 +514,7 @@ function ModalPedido({
   }
 
   const totalAGuardar = cola.length + (!editando && form.clienteId ? 1 : 0);
+  const posterioresAGuardar = cola.filter((fila) => fila.posterior).length + (!editando && form.clienteId && form.posterior ? 1 : 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onCerrar}>
@@ -543,6 +564,22 @@ function ModalPedido({
             <SelectorBuscable etiqueta="Esquema Drivin" placeholder="Buscar esquema Drivin…" opciones={esquemas.map((esquema) => ({ value: esquema.name, label: esquema.name, busqueda: esquema.code }))} value={form.schemaName} onChange={(schemaName) => setForm({ ...form, schemaName })} />
             {form.puntoVentaId && !form.schemaName && <p className="mt-1 text-xs text-amber-700">Sin coincidencia única; selecciona un esquema.</p>}
           </div>
+          {!editando && <div className="sm:col-span-2 rounded-lg border border-brand-brown/10 bg-brand-cream-soft/40 p-3">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <div className="flex items-center gap-3">
+                <span className="text-sm font-semibold text-brand-black">Mandado posterior</span>
+                <button type="button" role="switch" aria-label="Mandado posterior" aria-checked={form.posterior} onClick={() => { const siguiente = !form.posterior; const programacion = siguiente ? proximaHoraBogota() : { fecha: "", hora: "" }; setForm({ ...form, posterior: siguiente, fechaEnvioDrivin: siguiente ? programacion.fecha : "", horaEnvioDrivin: siguiente ? programacion.hora : "" }); }} className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${form.posterior ? "bg-brand-wine" : "bg-brand-black/20"}`}>
+                  <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${form.posterior ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+                </button>
+                <span className="text-xs font-medium text-brand-black/55">{form.posterior ? "Sí" : "No"}</span>
+              </div>
+              {form.posterior && <>
+                <label className="flex flex-col gap-1 text-xs font-semibold text-brand-black/65">Fecha del run<input aria-label="Fecha del run" type="date" min={fechaBogota()} value={form.fechaEnvioDrivin} onChange={(e) => setForm({ ...form, fechaEnvioDrivin: e.target.value })} className="h-9 rounded-lg border border-brand-brown/20 bg-white px-2 text-sm font-normal text-brand-black outline-none focus:border-brand-amber" /></label>
+                <label className="flex flex-col gap-1 text-xs font-semibold text-brand-black/65">Hora del run<input aria-label="Hora del run" type="time" min={form.fechaEnvioDrivin === fechaBogota() ? proximaHoraBogota().hora : undefined} value={form.horaEnvioDrivin} onChange={(e) => setForm({ ...form, horaEnvioDrivin: e.target.value })} className="h-9 rounded-lg border border-brand-brown/20 bg-white px-2 text-sm font-normal text-brand-black outline-none focus:border-brand-amber" /></label>
+              </>}
+            </div>
+            {form.posterior && <p className="mt-2 text-xs text-brand-black/55">Quedará en espera y se enviará automáticamente a Drivin cuando llegue la fecha y hora indicadas (hora de Bogotá).</p>}
+          </div>}
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Observaciones</label>
             <input placeholder="Observaciones (opcional)" value={form.observaciones} onChange={(e) => setForm({ ...form, observaciones: e.target.value })} className="w-full rounded-xl border border-brand-brown/20 px-3 py-2 text-sm outline-none focus:border-brand-amber" />
@@ -564,7 +601,7 @@ function ModalPedido({
                 <ul className="space-y-1.5">
                   {cola.map((f, i) => (
                     <li key={i} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-1.5 text-sm">
-                      <span className="truncate">{nombreCliente(f.clienteId)} · {f.kilos} kg</span>
+                      <span className="truncate">{nombreCliente(f.clienteId)} · {f.kilos} kg{f.posterior ? ` · Posterior ${f.fechaEnvioDrivin} ${f.horaEnvioDrivin}` : ""}</span>
                       <button onClick={() => quitarDeCola(i)} className="shrink-0 text-xs font-medium text-rose-600 hover:underline">Quitar</button>
                     </li>
                   ))}
@@ -581,7 +618,11 @@ function ModalPedido({
               ? "Guardando…"
               : editando
                 ? "Guardar cambios"
-                : totalAGuardar > 1
+                : posterioresAGuardar > 0 && posterioresAGuardar === totalAGuardar
+                  ? `Programar ${totalAGuardar} ${totalAGuardar === 1 ? "mandado" : "mandados"}`
+                  : posterioresAGuardar > 0
+                    ? `Crear ${totalAGuardar} mandados (${posterioresAGuardar} programados)`
+                    : totalAGuardar > 1
                   ? `Guardar ${totalAGuardar} y enviar a Drivin`
                   : "Crear y enviar a Drivin"}
           </button>

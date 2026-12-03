@@ -13,6 +13,7 @@ import { promises as dnsPromises } from 'dns';
 import { Resolver as DnsResolver } from 'dns/promises';
 import { randomUUID } from 'node:crypto';
 import { Inject } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { PG_POOL } from '../database/database.module';
 
 // ── Tipos ────────────────────────────────────────────────────────────────
@@ -71,6 +72,7 @@ export interface RunErrandsPedido {
   drivinMotivoEntrega: string | null;
   drivinSyncAt: string | null;
   drivinSchemaName: string | null;
+  programadoDrivinEn: string | null;
   cliente?: RunErrandsCliente;
   puntoVenta?: RunErrandsPuntoVenta | null;
   domiciliario?: RunErrandsDomiciliario | null;
@@ -146,6 +148,7 @@ function mapPedido(r: Record<string, unknown>): RunErrandsPedido {
     drivinMotivoEntrega: (r.drivin_motivo_entrega as string) ?? null,
     drivinSyncAt: r.drivin_sync_at ? String(r.drivin_sync_at) : null,
     drivinSchemaName: (r.drivin_schema_name as string) ?? null,
+    programadoDrivinEn: r.programado_drivin_en ? new Date(String(r.programado_drivin_en)).toISOString() : null,
     cliente: r.cli_codigo
       ? {
           id: r.cliente_id as string,
@@ -270,6 +273,12 @@ export class RunErrandsService implements OnModuleInit {
     );
     await this.pool.query(
       `CREATE INDEX IF NOT EXISTS run_errands_pedidos_cliente_idx ON run_errands_pedidos(cliente_id)`,
+    );
+    await this.pool.query(
+      `ALTER TABLE run_errands_pedidos ADD COLUMN IF NOT EXISTS programado_drivin_en timestamptz NULL`,
+    );
+    await this.pool.query(
+      `CREATE INDEX IF NOT EXISTS run_errands_pedidos_programados_idx ON run_errands_pedidos(programado_drivin_en) WHERE drivin_estado_envio = 'PROGRAMADO'`,
     );
   }
 
@@ -641,14 +650,14 @@ export class RunErrandsService implements OnModuleInit {
     }
     if (filtros.desde) {
       values.push(filtros.desde);
-      where.push(`pe.fecha >= ($${values.length}::date::timestamp AT TIME ZONE 'America/Bogota')`);
+      where.push(`(COALESCE(pe.programado_drivin_en, pe.fecha) >= ($${values.length}::date::timestamp AT TIME ZONE 'America/Bogota') OR pe.drivin_estado_envio = 'PROGRAMADO')`);
     }
     if (filtros.hasta) {
       values.push(filtros.hasta);
-      where.push(`pe.fecha < (($${values.length}::date + 1)::timestamp AT TIME ZONE 'America/Bogota')`);
+      where.push(`(COALESCE(pe.programado_drivin_en, pe.fecha) < (($${values.length}::date + 1)::timestamp AT TIME ZONE 'America/Bogota') OR pe.drivin_estado_envio = 'PROGRAMADO')`);
     }
     const r = await this.pool.query(
-      `${this.pedidoSelectBase} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY pe.fecha DESC`,
+      `${this.pedidoSelectBase} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY COALESCE(pe.programado_drivin_en, pe.fecha) DESC`,
       values,
     );
     return r.rows.map(mapPedido);
@@ -664,6 +673,7 @@ export class RunErrandsService implements OnModuleInit {
     filas: {
       clienteId: string; puntoVentaId?: string | null; domiciliarioId?: string | null;
       kilos?: number; estado?: string; observaciones?: string; schemaName?: string;
+      posterior?: boolean; fechaEnvioDrivin?: string; horaEnvioDrivin?: string;
     }[],
     usuario: string | null,
   ): Promise<RunErrandsPedido[]> {
@@ -673,17 +683,29 @@ export class RunErrandsService implements OnModuleInit {
       if (!data.clienteId) throw new BadRequestException('Falta el cliente del pedido');
       const numeroPedido = await this.siguienteNumeroPedido();
       const id = randomUUID();
+      const programadoDrivinEn = data.posterior ? this.validarProgramacionDrivin(data.fechaEnvioDrivin, data.horaEnvioDrivin) : null;
+      const punto = data.puntoVentaId
+        ? (await this.pool.query<{ nombre: string }>(`SELECT nombre FROM run_errands_puntos_venta WHERE id = $1`, [data.puntoVentaId])).rows[0]
+        : undefined;
+      const schemaName = data.schemaName || (punto ? this.emparejarEsquemaDrivin(punto.nombre, esquemas) : null);
+      if (programadoDrivinEn && !schemaName) throw new BadRequestException('Selecciona el esquema Drivin del punto antes de programar el mandado.');
+      const estadoEnvio = programadoDrivinEn ? 'PROGRAMADO' : 'PENDIENTE';
+      const mensajeEnvio = programadoDrivinEn
+        ? `En espera hasta ${data.fechaEnvioDrivin} ${data.horaEnvioDrivin} (hora de Bogotá)`
+        : null;
       await this.pool.query(
-        `INSERT INTO run_errands_pedidos (id, numero_pedido, cliente_id, punto_venta_id, domiciliario_id, kilos, estado, observaciones, usuario)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        `INSERT INTO run_errands_pedidos
+           (id, numero_pedido, cliente_id, punto_venta_id, domiciliario_id, kilos, estado, observaciones, usuario,
+            drivin_estado_envio, drivin_mensaje_envio, drivin_schema_name, programado_drivin_en)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [
           id, numeroPedido, data.clienteId, data.puntoVentaId ?? null, data.domiciliarioId ?? null,
           data.kilos ?? 1, data.estado ?? 'REVISADO', data.observaciones ?? null, usuario,
+          estadoEnvio, mensajeEnvio, schemaName, programadoDrivinEn,
         ],
       );
       let pedido = await this.obtenerPedido(id);
-      const schemaName = data.schemaName || (pedido.puntoVenta ? this.emparejarEsquemaDrivin(pedido.puntoVenta.nombre, esquemas) : null);
-      pedido = await this.enviarPedidoADrivin(pedido, schemaName);
+      if (!programadoDrivinEn) pedido = await this.enviarPedidoADrivin(pedido, schemaName);
       creados.push(pedido);
     }
     return creados;
@@ -719,7 +741,13 @@ export class RunErrandsService implements OnModuleInit {
   async cambiarEstadoPedido(id: string, estado: string): Promise<RunErrandsPedido> {
     if (!ESTADOS_PEDIDO.includes(estado)) throw new BadRequestException('Estado inválido');
     const previo = await this.obtenerPedido(id).catch(() => null);
-    const r = await this.pool.query(`UPDATE run_errands_pedidos SET estado = $2 WHERE id = $1`, [id, estado]);
+    const r = await this.pool.query(
+      `UPDATE run_errands_pedidos
+        SET estado = $2,
+          drivin_estado_envio = CASE WHEN $2 = 'CANCELADO' AND drivin_estado_envio = 'PROGRAMADO' THEN 'CANCELADO' ELSE drivin_estado_envio END,
+          drivin_mensaje_envio = CASE WHEN $2 = 'CANCELADO' AND drivin_estado_envio = 'PROGRAMADO' THEN 'Cancelado antes de enviarse a Drivin' ELSE drivin_mensaje_envio END
+      WHERE id = $1`, [id, estado],
+    );
     if (r.rowCount === 0) throw new NotFoundException('Pedido no encontrado');
     // Si ya se había enviado a Drivin, intenta cancelarlo allá también
     // (best-effort: no bloquea si Drivin falla, igual que al enviarlo).
@@ -727,6 +755,60 @@ export class RunErrandsService implements OnModuleInit {
       this.cancelarPedidoDrivin(previo).catch(() => { /* ya quedó logueado adentro */ });
     }
     return this.obtenerPedido(id);
+  }
+
+  private validarProgramacionDrivin(fecha?: string, hora?: string): Date {
+    if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !hora || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(hora)) {
+      throw new BadRequestException('Indica una fecha y hora válidas para enviar el mandado a Drivin.');
+    }
+    const medianoche = Date.parse(`${fecha}T12:00:00-05:00`);
+    const instante = Date.parse(`${fecha}T${hora}:00-05:00`);
+    if (!Number.isFinite(medianoche) || new Date(medianoche).toISOString().slice(0, 10) !== fecha || !Number.isFinite(instante)) {
+      throw new BadRequestException('La fecha y hora programadas no son válidas.');
+    }
+    if (instante <= Date.now()) throw new BadRequestException('La fecha y hora de envío deben estar en el futuro.');
+    return new Date(instante);
+  }
+
+  @Cron('*/30 * * * * *', { name: 'enviar-run-errands-programados', timeZone: 'America/Bogota' })
+  async enviarPedidosProgramados(): Promise<number> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `WITH vencidos AS (
+         SELECT id FROM run_errands_pedidos
+          WHERE drivin_estado_envio = 'PROGRAMADO'
+            AND programado_drivin_en <= now()
+            AND estado <> 'CANCELADO'
+          ORDER BY programado_drivin_en
+          FOR UPDATE SKIP LOCKED
+          LIMIT 25
+       )
+       UPDATE run_errands_pedidos pedido
+          SET drivin_estado_envio = 'ENVIANDO', drivin_mensaje_envio = 'Enviando a Drivin...'
+         FROM vencidos WHERE pedido.id = vencidos.id
+       RETURNING pedido.id`,
+    );
+    for (const { id } of rows) {
+      try {
+        const pedido = await this.obtenerPedido(id);
+        if (pedido.estado === 'CANCELADO') {
+          await this.pool.query(`UPDATE run_errands_pedidos SET drivin_estado_envio = 'CANCELADO', drivin_mensaje_envio = 'Cancelado antes de enviarse a Drivin' WHERE id = $1 AND drivin_estado_envio = 'ENVIANDO'`, [id]);
+          continue;
+        }
+        const actualizado = await this.enviarPedidoADrivin(pedido, pedido.drivinSchemaName);
+        if (actualizado.estado === 'CANCELADO' && actualizado.drivinEstadoEnvio === 'ENVIADO') {
+          await this.cancelarPedidoDrivin(actualizado);
+          await this.pool.query(`UPDATE run_errands_pedidos SET drivin_estado_envio = 'CANCELADO', drivin_mensaje_envio = 'Cancelado después de completar un envío concurrente' WHERE id = $1`, [id]);
+        }
+      } catch (error) {
+        const mensaje = error instanceof Error ? error.message : 'Error enviando el mandado programado a Drivin.';
+        this.logger.error(`No se pudo enviar el mandado programado ${id}: ${mensaje}`);
+        await this.pool.query(
+          `UPDATE run_errands_pedidos SET drivin_estado_envio = 'ERROR', drivin_mensaje_envio = $2 WHERE id = $1 AND drivin_estado_envio = 'ENVIANDO'`,
+          [id, mensaje.slice(0, 500)],
+        );
+      }
+    }
+    return rows.length;
   }
 
   /** Cancela el pedido en Drivin (best-effort, no bloquea el cambio de estado en SIGCOMPRO). */
@@ -1017,8 +1099,9 @@ export class RunErrandsService implements OnModuleInit {
     const esquemas = await this.listarEsquemasDrivin();
     const schemaCode = esquemas.find((e) => e.name === schemaName)?.code ?? schemaName;
     await this.sincronizarClienteDrivin(pedido.cliente);
-    const descripcion = (pedido.observaciones ?? '').trim() || `Mandado ${pedido.numeroPedido}`;
-    const fecha = new Date(pedido.fecha).toISOString().slice(0, 10);
+    const comentarios = (pedido.observaciones ?? '').trim();
+    const descripcion = `Mandado ${pedido.numeroPedido}`;
+    const fecha = new Date(pedido.programadoDrivinEn ?? pedido.fecha).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
     // El domiciliario ve "nombre / referencia" donde normalmente iría el
     // cliente; sin `reference`/`name` en el pedido (solo se mandaban en el
     // sync de /addresses) esa línea queda en blanco en la app de Drivin.
@@ -1033,6 +1116,7 @@ export class RunErrandsService implements OnModuleInit {
           code: pedido.numeroPedido,
           alt_code: referencia,
           description: descripcion,
+          comments: comentarios || null,
           category: 'Delivery',
           units_1: pedido.kilos,
           delivery_date: fecha,
@@ -1074,10 +1158,10 @@ export class RunErrandsService implements OnModuleInit {
       throw new BadRequestException('Selecciona un periodo válido para sincronizar.');
     }
     const r = await this.pool.query(
-      `SELECT id, numero_pedido, to_char(fecha AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS dia
+      `SELECT id, numero_pedido, to_char(COALESCE(programado_drivin_en, fecha) AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS dia
          FROM run_errands_pedidos
-        WHERE fecha >= ($1::date::timestamp AT TIME ZONE 'America/Bogota')
-          AND fecha < (($2::date + 1)::timestamp AT TIME ZONE 'America/Bogota')`,
+        WHERE COALESCE(programado_drivin_en, fecha) >= ($1::date::timestamp AT TIME ZONE 'America/Bogota')
+          AND COALESCE(programado_drivin_en, fecha) < (($2::date + 1)::timestamp AT TIME ZONE 'America/Bogota')`,
       [desdeISO, hastaISO],
     );
     if (!r.rows.length) return { actualizados: 0 };

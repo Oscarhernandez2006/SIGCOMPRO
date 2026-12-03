@@ -47,7 +47,8 @@ export type DemoNovedad =
   | "run-errands-cliente-esquema"
   | "run-errands-seguimiento"
   | "run-errands-selectores"
-  | "run-errands-sync";
+  | "run-errands-sync"
+  | "run-errands-posteriores";
 
 export interface Novedad {
   id: string;
@@ -651,6 +652,25 @@ export const NOVEDADES: VersionNovedades[] = [
         ],
         nota: "La actualización automática usa el periodo seleccionado de hasta 31 días.",
         demo: "run-errands-sync",
+      },
+    ],
+  },
+  {
+    version: "2026-12-03c",
+    fecha: "3 de diciembre de 2026",
+    novedades: [
+      {
+        id: "run-errands-posteriores",
+        modulo: "Run Errands · Pedidos",
+        titulo: "Programar mandados posteriores",
+        resumen: "Los mandados posteriores quedan en espera y se envían a Drivin en la fecha y hora elegidas.",
+        puntos: [
+          "Activa «Mandado posterior» y elige cuándo debe salir hacia Drivin.",
+          "La lista muestra «En espera» con su fecha y hora programadas.",
+          "Un proceso automático los envía cuando llega el momento; puedes cancelar el mandado antes del envío.",
+        ],
+        nota: "La fecha y hora se interpretan con la hora de Bogotá.",
+        demo: "run-errands-posteriores",
       },
     ],
   },
