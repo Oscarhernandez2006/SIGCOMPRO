@@ -573,12 +573,11 @@ function ModalPedido({
                 </button>
                 <span className="text-xs font-medium text-brand-black/55">{form.posterior ? "Sí" : "No"}</span>
               </div>
-              {form.posterior && <>
-                <label className="flex flex-col gap-1 text-xs font-semibold text-brand-black/65">Fecha del run<input aria-label="Fecha del run" type="date" min={fechaBogota()} value={form.fechaEnvioDrivin} onChange={(e) => setForm({ ...form, fechaEnvioDrivin: e.target.value })} className="h-9 rounded-lg border border-brand-brown/20 bg-white px-2 text-sm font-normal text-brand-black outline-none focus:border-brand-amber" /></label>
-                <label className="flex flex-col gap-1 text-xs font-semibold text-brand-black/65">Hora del run<input aria-label="Hora del run" type="time" min={form.fechaEnvioDrivin === fechaBogota() ? proximaHoraBogota().hora : undefined} value={form.horaEnvioDrivin} onChange={(e) => setForm({ ...form, horaEnvioDrivin: e.target.value })} className="h-9 rounded-lg border border-brand-brown/20 bg-white px-2 text-sm font-normal text-brand-black outline-none focus:border-brand-amber" /></label>
-              </>}
+              {form.posterior && <div className="grid min-w-0 flex-[1_1_260px] grid-cols-2 gap-3">
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-brand-black/65">Fecha del run<input aria-label="Fecha del run" type="date" min={fechaBogota()} value={form.fechaEnvioDrivin} onChange={(e) => setForm({ ...form, fechaEnvioDrivin: e.target.value })} className="h-9 w-full min-w-0 rounded-lg border border-brand-brown/20 bg-white px-2 text-sm font-normal text-brand-black outline-none focus:border-brand-amber" /></label>
+                <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-brand-black/65">Hora del run<input aria-label="Hora del run" type="time" min={form.fechaEnvioDrivin === fechaBogota() ? proximaHoraBogota().hora : undefined} value={form.horaEnvioDrivin} onChange={(e) => setForm({ ...form, horaEnvioDrivin: e.target.value })} className="h-9 w-full min-w-0 rounded-lg border border-brand-brown/20 bg-white px-2 text-sm font-normal text-brand-black outline-none focus:border-brand-amber" /></label>
+              </div>}
             </div>
-            {form.posterior && <p className="mt-2 text-xs text-brand-black/55">Quedará en espera y se enviará automáticamente a Drivin cuando llegue la fecha y hora indicadas (hora de Bogotá).</p>}
           </div>}
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-brand-black/60">Observaciones</label>
