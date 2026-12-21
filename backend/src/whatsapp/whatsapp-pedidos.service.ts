@@ -80,14 +80,14 @@ export class WhatsappPedidosService {
         lat: ubicacion.ubicacion.lat, lng: ubicacion.ubicacion.lng, horeca: !!cliente.horeca, fundacion: !!cliente.fundacion, activo: true },
       carrito, pago, entrega: 'domicilio', valorDomicilio, total: cotizacion.total_aproximado + valorDomicilio,
       entregaProgramada: !!fechaEntrega && fechaEntrega !== hoy, fechaProgramada: fechaEntrega && fechaEntrega !== hoy ? fechaEntrega : undefined,
-      observacion: [notas, direccion.nombre_recibe ? `Recibe: ${direccion.nombre_recibe}` : '', datos.paga_con != null ? `Paga con: ${datos.paga_con}` : '', franja ? `Franja de entrega: ${franja}` : ''].filter(Boolean).join(' | '), vendedorNombre: 'WhatsApp IA',
+      observacion: [notas, direccion.nombre_recibe ? `Recibe: ${direccion.nombre_recibe}` : '', datos.paga_con != null ? `Paga con: ${datos.paga_con}` : '', franja ? `Franja de entrega: ${franja}` : '', ubicacion.coincidencia === 'predeterminada' ? 'Punto 93 predeterminado; domicilio por confirmar' : ''].filter(Boolean).join(' | '), vendedorNombre: 'WhatsApp IA',
       whatsapp: { cliente_id: clienteId, direccion_id: direccionId, canal_origen: canal, conversacion_id: conversacion ?? null,
         paga_con: datos.paga_con ?? null, fecha_entrega_preferida: fechaEntrega ?? null, franja_entrega: franja ?? null, tarifa_domicilio: tarifa, items: cotizacion.items },
     };
     const guardado = await this.pedidos.guardar(pedido, undefined, { integracionWhatsapp: true });
     return { pedido_id: id, numero: guardado.comanda ?? String(guardado.consecutivo ?? ''), estado: 'En proceso',
       punto_venta: punto, total_aproximado: pedido.total, valor_domicilio: valorDomicilio, items_por_confirmar: 0, url_seguimiento: null,
-      advertencias: puntoSolicitado && puntoSolicitado !== String(punto.punto_venta_id) ? ['PUNTO_ASIGNADO_SEGUN_DIRECCION'] : [] };
+      advertencias: [...(ubicacion.coincidencia === 'predeterminada' ? ['GOOGLE_MAPS_NO_CONFIGURADO', 'DOMICILIO_POR_CONFIRMAR'] : []), ...(puntoSolicitado && puntoSolicitado !== String(punto.punto_venta_id) ? ['PUNTO_ASIGNADO_SEGUN_DIRECCION'] : [])] };
   }
 
   private async registro(id: string) {

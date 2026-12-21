@@ -32,7 +32,17 @@ export class WhatsappCatalogoService {
   async resolver(direccion: unknown, ciudad: unknown) {
     if (typeof direccion !== 'string' || direccion.trim().length < 5 || direccion.length > 255 || typeof ciudad !== 'string' || !ciudad.trim() || ciudad.length > 120) throw new BadRequestException('Indica una dirección y ciudad válidas.');
     const clave = this.config.get<string>('GOOGLE_MAPS_API_KEY')?.trim();
-    if (!clave) throw new ServiceUnavailableException('La geocodificación de Google Maps no está configurada.');
+    if (!clave) {
+      const puntos = await this.puntos.listar();
+      const candidatos = puntos.filter((punto) => punto.activo && (/^0*1(?:\D|$)/.test(String(punto.codigo ?? '').trim()) || String(punto.drivin_localidad ?? '').trim().toLowerCase() === 'la 93' || /\b93\b/.test(punto.nombre)));
+      if (candidatos.length !== 1) return errorNegocio('PUNTO_PREDETERMINADO_NO_DISPONIBLE', 'No se pudo identificar un único punto activo de la 93.');
+      const punto = candidatos[0];
+      return { direccion_ingresada: direccion.trim(), direccion_geocodificada: null,
+        ubicacion: { lat: null, lng: null }, distancia_km: null,
+        punto_venta: { punto_venta_id: punto.id, codigo: punto.codigo, nombre: punto.nombre, lista_precios_id: punto.lista_precio },
+        tarifa_domicilio: { valor: Number(punto.dom_valor_base) || 0, gratis_desde: Number(punto.dom_gratis_desde) || 0, gratis_margen: Number(punto.dom_gratis_margen) || 0 },
+        coincidencia: 'predeterminada', advertencias: ['GOOGLE_MAPS_NO_CONFIGURADO', 'DOMICILIO_POR_CONFIRMAR'] };
+    }
     const parametros = new URLSearchParams({ address: `${direccion.trim()}, ${ciudad.trim()}, Colombia`, components: 'country:CO', region: 'co', language: 'es', key: clave });
     let datos: { status?: string; results?: Array<{ formatted_address?: string; partial_match?: boolean; geometry?: { location_type?: string; location?: { lat?: number; lng?: number } } }> };
     try {

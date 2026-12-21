@@ -108,12 +108,32 @@ test('Google Maps resuelve la dirección y escoge el punto activo más cercano',
   assert.ok(resultado.distancia_km < 1);
 });
 
-test('una ubicación imprecisa o sin clave no asigna un punto', async (contexto) => {
+test('una ubicación imprecisa no asigna un punto', async (contexto) => {
   contexto.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ status: 'OK', results: [{ partial_match: true, geometry: { location_type: 'APPROXIMATE', location: { lat: 4.68, lng: -74.05 } } }] }) }));
-  const sinClave = new WhatsappCatalogoService({}, {}, {}, { get: () => '' });
-  await assert.rejects(() => sinClave.resolver('Calle 93 # 15-10', 'Bogotá'), /no está configurada/);
   const catalogo = new WhatsappCatalogoService({}, { listar: async () => { throw new Error('No debe asignar'); } }, {}, { get: () => 'clave-simulada' });
   await assert.rejects(() => catalogo.resolver('Calle 93 # 15-10', 'Bogotá'), (error) => error.getResponse().error.codigo === 'DIRECCION_NO_CONFIRMADA');
+});
+
+test('sin Maps se asigna la 93 sin inventar coordenadas ni distancia', async () => {
+  const puntos = { listar: async () => [
+    { id: '2', codigo: '2CS', nombre: 'Otro', activo: true, dom_valor_base: 9000 },
+    { id: '1', codigo: '1CS', nombre: 'La 93', activo: true, lista_precio: 'L1', dom_valor_base: 4000, dom_gratis_desde: 225000 },
+  ] };
+  const catalogo = new WhatsappCatalogoService({}, puntos, {}, { get: () => '' });
+  const resultado = await catalogo.resolver('Calle 93 # 15-10', 'Bogotá');
+  assert.equal(resultado.punto_venta.punto_venta_id, '1');
+  assert.deepEqual(resultado.ubicacion, { lat: null, lng: null });
+  assert.equal(resultado.distancia_km, null);
+  assert.equal(resultado.coincidencia, 'predeterminada');
+  assert.equal(resultado.tarifa_domicilio.valor, 4000);
+  assert.deepEqual(resultado.advertencias, ['GOOGLE_MAPS_NO_CONFIGURADO', 'DOMICILIO_POR_CONFIRMAR']);
+});
+
+test('sin Maps se rechaza si el punto 93 no está activo o es ambiguo', async () => {
+  for (const puntos of [[], [{ id: '1', codigo: '1CS', activo: false }], [{ id: '1', codigo: '1CS', activo: true }, { id: '9', drivin_localidad: 'La 93', activo: true }]]) {
+    const catalogo = new WhatsappCatalogoService({}, { listar: async () => puntos }, {}, { get: () => '' });
+    await assert.rejects(() => catalogo.resolver('Calle 93 # 15-10', 'Bogotá'), (error) => error.getResponse().error.codigo === 'PUNTO_PREDETERMINADO_NO_DISPONIBLE');
+  }
 });
 
 test('búsqueda de cliente normaliza teléfono y no inventa datos ausentes', async () => {
@@ -482,4 +502,33 @@ test('productos se buscan en la lista configurada del punto', async () => {
   assert.deepEqual(listaBuscada, ['L3', 'Lomo']);
   assert.equal(resultado.productos[0].precio, 12000);
   assert.equal(resultado.productos[0].disponible_en_punto, true);
+});
+
+test('el pedido sin Maps conserva la advertencia y no inventa coordenadas', async () => {
+  const catalogo = new WhatsappCatalogoService({}, { listar: async () => [{ id: '1', codigo: '1CS', nombre: 'La 93', activo: true, lista_precio: 'L1', dom_valor_base: 4000 }] }, {}, { get: () => '' });
+  const ubicacion = await catalogo.resolver('Calle 93 # 15-10', 'Bogotá');
+  const clientes = { datosParaPedido: async () => ({ cliente: { id: '42', nit_cedula: '123', nombre: 'Cliente' }, direccion: { direccion: 'Calle 93 # 15-10', ciudad: 'Bogotá' }, ubicacion }) };
+  const precios = { cotizar: async () => ({ items: [{ sku: '2020', nombre: 'Lomo', cantidad: 1, unidad: 'kg', cantidad_kg: 1, precio_unitario: 10000, calculable: true }], items_por_confirmar: 0, total_aproximado: 10000 }) };
+  let guardado;
+  const servicio = new WhatsappPedidosService({ guardar: async (pedido) => { guardado = pedido; return pedido; } }, clientes, precios);
+  const resultado = await servicio.crear({ cliente_id: '42', direccion_id: 'cliente:42', metodo_pago: 'Efectivo', items: [{ sku: '2020', cantidad: 1, unidad: 'kg' }] });
+  assert.equal(guardado.cliente.lat, null);
+  assert.equal(guardado.cliente.lng, null);
+  assert.match(guardado.observacion, /domicilio por confirmar/);
+  assert.deepEqual(resultado.advertencias, ['GOOGLE_MAPS_NO_CONFIGURADO', 'DOMICILIO_POR_CONFIRMAR']);
+});
+
+test('una nueva dirección comunica que se asignó la 93 por defecto', async () => {
+  const conexion = { query: async () => ({ rowCount: 1, rows: [] }), release() {} };
+  const pool = { query: async () => ({ rows: [{ id: '42', activo: true }] }), connect: async () => conexion };
+  const catalogo = new WhatsappCatalogoService({}, { listar: async () => [{ id: '1', codigo: '1CS', nombre: 'La 93', activo: true }] }, {}, { get: () => '' });
+  const servicio = new WhatsappClientesService(pool, catalogo);
+  const resultado = await servicio.crearDireccion('42', { direccion: 'Calle 93 # 15-10', ciudad: 'Bogotá' });
+  assert.equal(resultado.coincidencia, 'predeterminada');
+  assert.deepEqual(resultado.advertencias, ['GOOGLE_MAPS_NO_CONFIGURADO', 'DOMICILIO_POR_CONFIRMAR']);
+});
+
+test('sin Maps identifica la 93 por su nombre cuando no tiene código', async () => {
+  const catalogo = new WhatsappCatalogoService({}, { listar: async () => [{ id: '1', nombre: 'PDV Carnes Santacruz La 93', activo: true }] }, {}, { get: () => '' });
+  assert.equal((await catalogo.resolver('Calle 93 # 15-10', 'Bogotá')).punto_venta.punto_venta_id, '1');
 });

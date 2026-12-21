@@ -288,7 +288,7 @@ export class WhatsappClientesService implements OnModuleInit {
       await conexion.query('COMMIT');
     } catch (error) { await conexion.query('ROLLBACK'); throw error; } finally { conexion.release(); }
     if (!ubicacion) throw new HttpException({ error: { codigo: 'DIRECCION_NO_CONFIRMADA', mensaje: 'La dirección se guardó, pero requiere revisión para asignar el punto.', detalles: { direccion_guardada: true, direccion_id: direccionId } } }, 422);
-    return { direccion_id: direccionId, barrio_normalizado: datos.barrio?.trim() ?? null, punto_venta: ubicacion.punto_venta, coincidencia: ubicacion.coincidencia };
+    return { direccion_id: direccionId, barrio_normalizado: datos.barrio?.trim() ?? null, punto_venta: ubicacion.punto_venta, coincidencia: ubicacion.coincidencia, advertencias: ubicacion.advertencias ?? [] };
   }
 
   async actualizarDireccion(id: string, direccionId: string, cambios: DireccionEntrada) {
@@ -345,7 +345,7 @@ export class WhatsappClientesService implements OnModuleInit {
       await conexion.query('COMMIT');
     } catch (error) { await conexion.query('ROLLBACK'); throw error; } finally { conexion.release(); }
     if (sinUbicacion) throw new HttpException({ error: { codigo: 'DIRECCION_NO_CONFIRMADA', mensaje: 'La dirección se actualizó, pero requiere revisión para asignar el punto.', detalles: { direccion_guardada: true, direccion_id: direccionId } } }, 422);
-    return { direccion_id: direccionId, campos_actualizados: campos, ...(recalcular ? { punto_venta: ubicacion?.punto_venta ?? null, coincidencia: ubicacion?.coincidencia ?? null } : {}) };
+    return { direccion_id: direccionId, campos_actualizados: campos, ...(recalcular ? { punto_venta: ubicacion?.punto_venta ?? null, coincidencia: ubicacion?.coincidencia ?? null, advertencias: ubicacion?.advertencias ?? [] } : {}) };
   }
 
   async desactivarDireccion(id: string, direccionId: string) {
@@ -395,7 +395,7 @@ export class WhatsappClientesService implements OnModuleInit {
     direccionValida(datos.direccion);
     let ubicacion: Awaited<ReturnType<WhatsappCatalogoService['resolver']>> | null = null;
     const advertencias: string[] = [];
-    try { ubicacion = await this.catalogo.resolver(datos.direccion.direccion, datos.direccion.ciudad); }
+    try { ubicacion = await this.catalogo.resolver(datos.direccion.direccion, datos.direccion.ciudad); advertencias.push(...(ubicacion.advertencias ?? [])); }
     catch (error) {
       if (error instanceof HttpException && error.getStatus() === 422) advertencias.push('DIRECCION_NO_CONFIRMADA');
       else throw error;

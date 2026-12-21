@@ -49,7 +49,8 @@ export type DemoNovedad =
   | "run-errands-selectores"
   | "run-errands-sync"
   | "run-errands-posteriores"
-  | "api-whatsapp";
+  | "api-whatsapp"
+  | "api-whatsapp-93";
 
 export interface Novedad {
   id: string;
@@ -691,6 +692,24 @@ export const NOVEDADES: VersionNovedades[] = [
         ],
         nota: "La integración requiere configuración y validación antes de activarse en producción.",
         demo: "api-whatsapp",
+      },
+    ],
+  },
+  {
+    version: "2026-12-21b",
+    fecha: "21 de diciembre de 2026",
+    novedades: [
+      {
+        id: "api-whatsapp-93",
+        modulo: "Integraciones · Pedidos",
+        titulo: "Punto predeterminado para WhatsApp",
+        resumen: "Si Google Maps no está configurado, los pedidos de WhatsApp se asignan al punto de la 93.",
+        puntos: [
+          "La integración devuelve la 93 como punto predeterminado cuando no hay clave de Google Maps.",
+          "La tarifa de domicilio es provisional y debe confirmarse porque no se conoce la distancia.",
+        ],
+        nota: "La integración devuelve una advertencia y no inventa coordenadas para la dirección.",
+        demo: "api-whatsapp-93",
       },
     ],
   },

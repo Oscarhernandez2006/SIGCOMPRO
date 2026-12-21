@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Integración WhatsApp · API SIGCOMPRO</title>
+<style>
+@page { size: A4; margin: 17mm 17mm 18mm; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #202a28; font: 9.5pt/1.45 "Segoe UI", Arial, sans-serif; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 32pt; line-height: 1.05; color: #702633; }
+h2 { font-size: 20pt; line-height: 1.15; color: #702633; margin: 0 0 4mm; }
+h3 { font-size: 11pt; color: #253c36; margin: 5mm 0 2mm; break-after: avoid; }
+p { margin: 2mm 0; }
+code, pre { font-family: Consolas, "Courier New", monospace; }
+code { font-size: 8.6pt; overflow-wrap: anywhere; }
+pre { margin: 2mm 0 3mm; background: #f1f5f2; border-left: 3px solid #6b9785; padding: 3mm 4mm; font-size: 8pt; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; margin: 3mm 0 4mm; font-size: 8.8pt; }
+th, td { padding: 2mm 2.5mm; text-align: left; vertical-align: top; border-bottom: 1px solid #dfe6e2; }
+th { color: #315248; background: #edf4ef; font-size: 8pt; text-transform: uppercase; }
+tr { break-inside: avoid; }
+ul, ol { padding-left: 5mm; margin: 2mm 0 4mm; }
+li { margin: 1.5mm 0; }
+.cover { padding-top: 5mm; }
+.brand { color: #702633; font-weight: 700; font-size: 10pt; }
+.eyebrow { color: #647d70; font-size: 8pt; font-weight: 700; text-transform: uppercase; margin: 14mm 0 3mm; }
+.subtitle { font-size: 15pt; line-height: 1.35; max-width: 130mm; margin-top: 6mm; color: #445a51; }
+.cover-rule { width: 26mm; height: 3mm; background: #bb8e54; margin: 10mm 0; }
+.cover-meta { color: #65756e; font-size: 9pt; margin-top: 8mm; }
+.section { margin-top: 9mm; }
+.kicker { color: #748a7f; font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0; margin-bottom: 2mm; }
+.lead { color: #51635b; font-size: 10pt; margin-bottom: 5mm; }
+.endpoint { display: flex; align-items: baseline; gap: 3mm; margin-top: 5mm; padding-top: 2mm; border-top: 1px solid #dfe6e2; break-after: avoid; }
+.method { color: #fff; background: #3d715e; padding: 1mm 2mm; font-size: 7.5pt; font-weight: 700; min-width: 15mm; text-align: center; }
+.post { background: #99513c; } .patch { background: #886b35; } .delete { background: #973b43; }
+.path { color: #223b32; font: bold 9.5pt Consolas, monospace; overflow-wrap: anywhere; }
+.label { color: #70877a; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; margin: 2mm 0 0; }
+.note { background: #fff7e7; border-left: 3px solid #bf9053; padding: 3mm 4mm; margin: 4mm 0; }
+.minor { color: #65776e; font-size: 8.5pt; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="brand">CARNES SANTACRUZ <span style="color:#a7b3ac">/</span> SIGCOMPRO</div>
+  <div class="eyebrow">Documentación para integradores</div>
+  <h1>API para<br>WhatsApp</h1>
+  <div class="cover-rule"></div>
+  <p class="subtitle">Clientes, direcciones, precios y pedidos en un solo flujo.</p>
+  <p class="cover-meta">Referencia de integración · v1<br>21 de diciembre de 2026</p>
+  <p class="note"><strong>Antes de empezar.</strong> Solicita al administrador la URL habilitada y la clave de integración. Los datos y respuestas de esta guía son ejemplos.</p>
+</section>
+
+<section class="section">
+<div class="kicker">01 / Empezar</div><h2>Conecta tu integración</h2>
+<p class="lead">Una credencial, un cliente y una dirección son suficientes para consultar precios y crear un pedido.</p>
+<table><tr><th>Concepto</th><th>Valor</th></tr>
+<tr><td>Base URL prevista</td><td><code>https://sigcompro.grupo-santacruz.com/api/whatsapp/v1</code></td></tr>
+<tr><td>Formato</td><td>JSON UTF-8 · <code>Content-Type: application/json</code></td></tr>
+<tr><td>Credencial</td><td>Clave de integración entregada por el administrador, enviada como <code>X-API-Key</code>.</td></tr>
+<tr><td>Identificadores</td><td>Conservar el valor recibido. Las direcciones pueden tener identificadores como <code>cliente:42</code> o un UUID.</td></tr>
+<tr><td>Importes y fechas</td><td>Pesos colombianos y fechas ISO 8601. Una fecha preferida usa <code>AAAA-MM-DD</code>.</td></tr></table>
+<div class="note">La URL y la clave deben estar habilitadas por el administrador. No incluyas la clave ni los tokens en aplicaciones públicas o mensajes al cliente.</div>
+<h3>Flujo recomendado</h3>
+<ol><li>Busca al cliente por teléfono o documento. Si no existe, créalo.</li><li>Lista o registra su dirección de entrega.</li><li>Resuelve el punto y consulta sus productos y precios.</li><li>Cotiza y confirma las cantidades; para productos por kilo solicita el peso.</li><li>Crea el pedido y guarda su <code>pedido_id</code> para consultarlo o gestionarlo.</li></ol>
+<p class="minor">Las rutas siguientes se muestran relativas a la Base URL. La API solo devuelve pedidos creados por esta integración; clientes, direcciones, puntos y productos no están limitados al bot.</p>
+
+<h3>Dos formas de autenticar las rutas de negocio</h3>
+<pre>X-API-Key: &lt;CLAVE_DE_INTEGRACION&gt;</pre>
+<p>O bien, solicita un token y úsalo en las siguientes llamadas:</p>
+<pre>Authorization: Bearer &lt;TOKEN_ACCESO&gt;</pre>
+<p class="minor">Utiliza HTTPS y conserva las credenciales únicamente en el servidor de tu integración.</p>
+</section>
+
+<section class="section">
+<div class="kicker">02 / Acceso</div><h2>Obtener y renovar tokens</h2>
+<div class="endpoint"><span class="method post">POST</span><span class="path">/auth/token</span></div>
+<p>Intercambia la clave de integración por un token de acceso y uno de renovación.</p>
+<div class="label">Solicitud</div><pre>POST /auth/token
+X-API-Key: &lt;CLAVE_DE_INTEGRACION&gt;</pre>
+<div class="label">Respuesta · 200</div><pre>{
+  "token_acceso": "&lt;TOKEN_ACCESO&gt;",
+  "tipo": "Bearer",
+  "expira_en": 900,
+  "token_renovacion": "&lt;TOKEN_RENOVACION&gt;",
+  "renovacion_expira_en": 2592000
+}</pre>
+<p>El token de acceso dura 15 minutos. El token de renovación dura 30 días y es de un solo uso.</p>
+<div class="endpoint"><span class="method post">POST</span><span class="path">/auth/refresh</span></div>
+<div class="label">Solicitud</div><pre>POST /auth/refresh
+Content-Type: application/json
+
+{
+  "token_renovacion": "&lt;TOKEN_RENOVACION&gt;"
+}</pre>
+<div class="label">Respuesta · 200</div><pre>{
+  "token_acceso": "&lt;NUEVO_ACCESO&gt;",
+  "tipo": "Bearer",
+  "expira_en": 900,
+  "token_renovacion": "&lt;NUEVA_RENOVACION&gt;",
+  "renovacion_expira_en": 2592000
+}</pre>
+<p>Reemplaza ambos valores con los de la respuesta. Si la renovación ya se usó o venció, solicita una nueva sesión con la clave.</p>
+<h3>Ejemplo de consulta</h3>
+<pre>curl --request GET \
+  "BASE/productos?punto_venta_id=1&amp;q=lomo" \
+  --header "Authorization: Bearer &lt;TOKEN_ACCESO&gt;"</pre>
+<p class="minor">Sustituye <code>BASE</code> y los marcadores por los valores de tu entorno.</p>
+
+<h3>Errores comunes</h3>
+<pre>{
+  "error": {
+    "codigo": "DATOS_INVALIDOS",
+    "mensaje": "Descripción"
+  }
+}</pre>
+<table><tr><th>HTTP</th><th>Acción sugerida</th></tr>
+<tr><td>400</td><td>Revisar campos, formato y valores admitidos.</td></tr>
+<tr><td>401 / 403</td><td>Comprobar credenciales o renovar acceso.</td></tr>
+<tr><td>404</td><td>Verificar el identificador; un pedido interno no está disponible.</td></tr>
+<tr><td>409</td><td>Resolver la duplicidad o volver a consultar antes de editar.</td></tr>
+<tr><td>422</td><td>Revisar el código y los detalles de la regla de negocio.</td></tr>
+<tr><td>503</td><td>Reintentar más tarde o contactar al administrador.</td></tr></table>
+</section>
+
+<section class="section">
+<div class="kicker">03 / Clientes</div><h2>Identifica al cliente</h2>
+<div class="endpoint"><span class="method">GET</span><span class="path">/clientes</span></div>
+<p>Busca por teléfono colombiano o por tipo y número de documento; usa solo uno de los dos grupos.</p>
+<pre>GET /clientes?telefono=%2B573001234567
+GET /clientes?tipo_documento=CC&amp;numero_documento=123456</pre>
+<div class="label">Respuesta · 200 · ejemplo abreviado</div><pre>{
+  "existe": true,
+  "cliente": {
+    "cliente_id": "42",
+    "telefono_whatsapp": "+573001234567",
+    "tipo_documento": "CC",
+    "numero_documento": "123456",
+    "nombres": "Laura",
+    "direccion_principal": {
+      "direccion_id": "cliente:42",
+      "direccion": "Calle 93 # 15-10"
+    },
+    "total_direcciones": 1,
+    "ultimo_pedido": null,
+    "datos_faltantes": []
+  }
+}</pre>
+<p>Sin coincidencia:</p>
+<pre>{
+  "existe": false,
+  "cliente": null
+}</pre>
+<p>Si hay varias, recibirás 409 <code>CLIENTE_AMBIGUO</code>: solicita el documento o deriva la revisión.</p>
+<div class="endpoint"><span class="method">GET</span><span class="path">/clientes/{cliente_id}</span></div>
+<p>Obtiene la ficha completa, incluido el arreglo <code>direcciones</code>.</p>
+<pre>GET /clientes/42</pre>
+<div class="label">Respuesta · 200 · ejemplo abreviado</div><pre>{
+  "cliente_id": "42",
+  "nombres": "Laura",
+  "total_direcciones": 1,
+  "direcciones": [
+    {
+      "direccion_id": "cliente:42",
+      "direccion": "Calle 93 # 15-10",
+      "ciudad": "Bogotá",
+      "es_principal": true
+    }
+  ]
+}</pre>
+<div class="endpoint"><span class="method post">POST</span><span class="path">/clientes</span></div>
+<p>Crea un cliente y su primera dirección. Para empresa puedes enviar <code>razon_social</code> y los nombres del contacto.</p>
+<pre>{
+  "telefono_whatsapp": "+573001234567",
+  "tipo_documento": "CC",
+  "numero_documento": "123456",
+  "nombres": "Laura",
+  "apellidos": "Gómez",
+  "email": "laura@example.com",
+  "metodo_pago_preferido": "Efectivo",
+  "direccion": {
+    "alias": "Casa",
+    "direccion": "Calle 93 # 15-10",
+    "barrio": "Chicó",
+    "ciudad": "Bogotá",
+    "indicaciones": "Apto 502",
+    "es_principal": true
+  },
+  "origen": "whatsapp_ia",
+  "conversacion_id": "conv-1"
+}</pre>
+<div class="label">Respuesta · 201 · ejemplo</div><pre>{
+  "cliente_id": "42",
+  "direccion": {
+    "direccion_id": "cliente:42",
+    "barrio_normalizado": "Chicó",
+    "punto_venta": {
+      "punto_venta_id": "1",
+      "codigo": "1CS",
+      "nombre": "La 93"
+    }
+  },
+  "advertencias": []
+}</pre>
+<p>Una duplicidad devuelve 409 <code>DOCUMENTO_YA_REGISTRADO</code> o <code>TELEFONO_YA_REGISTRADO</code>. Revisa <code>advertencias</code> antes de continuar.</p>
+<div class="endpoint"><span class="method patch">PATCH</span><span class="path">/clientes/{cliente_id}</span></div>
+<pre>{
+  "email": "nuevo@example.com",
+  "metodo_pago_preferido": "Transferencia",
+  "direccion_principal_id": "cliente:42"
+}</pre>
+<div class="label">Respuesta · 200</div><pre>{
+  "cliente_id": "42",
+  "campos_actualizados": [
+    "email",
+    "metodo_pago_preferido",
+    "direccion_principal_id"
+  ]
+}</pre>
+<p>También admite <code>nombres</code>, <code>apellidos</code> y <code>razon_social</code>. El teléfono de WhatsApp no se modifica por esta ruta.</p>
+</section>
+
+<section class="section">
+<div class="kicker">04 / Direcciones</div><h2>Gestiona la entrega</h2>
+<div class="endpoint"><span class="method">GET</span><span class="path">/clientes/{cliente_id}/direcciones</span></div>
+<pre>GET /clientes/42/direcciones</pre>
+<div class="label">Respuesta · 200 · ejemplo abreviado</div><pre>{
+  "cliente_id": "42",
+  "direcciones": [
+    {
+      "direccion_id": "cliente:42",
+      "alias": "Casa",
+      "direccion": "Calle 93 # 15-10",
+      "barrio": "Chicó",
+      "ciudad": "Bogotá",
+      "indicaciones": "Apto 502",
+      "telefono_recibe": null,
+      "es_principal": true,
+      "punto_venta": null,
+      "ultimo_uso": null
+    }
+  ]
+}</pre>
+<p>Guarda el <code>direccion_id</code> elegido por el cliente para el pedido.</p>
+<div class="endpoint"><span class="method post">POST</span><span class="path">/clientes/{cliente_id}/direcciones</span></div>
+<pre>{
+  "alias": "Oficina",
+  "direccion": "Carrera 15 # 127-40",
+  "barrio": "Santa Bárbara",
+  "ciudad": "Bogotá",
+  "indicaciones": "Portería",
+  "telefono_recibe": "+573015556677",
+  "nombre_recibe": "Martha",
+  "es_principal": false
+}</pre>
+<div class="label">Respuesta · 201 · ejemplo</div><pre>{
+  "direccion_id": "direccion-uuid",
+  "barrio_normalizado": "Santa Bárbara",
+  "punto_venta": {
+    "punto_venta_id": "1",
+    "codigo": "1CS",
+    "nombre": "La 93"
+  },
+  "coincidencia": "predeterminada",
+  "advertencias": [
+    "GOOGLE_MAPS_NO_CONFIGURADO",
+    "DOMICILIO_POR_CONFIRMAR"
+  ]
+}</pre>
+<p>Si la dirección se guardó pero no pudo confirmarse, la respuesta 422 incluye <code>direccion_guardada:true</code> y su identificador. No repitas la creación sin revisar esos datos.</p>
+<div class="endpoint"><span class="method patch">PATCH</span><span class="path">/clientes/{cliente_id}/direcciones/{direccion_id}</span></div>
+<pre>{
+  "indicaciones": "Apto 503",
+  "es_principal": true
+}</pre>
+<div class="label">Respuesta · 200</div><pre>{
+  "direccion_id": "direccion-uuid",
+  "campos_actualizados": [
+    "indicaciones",
+    "es_principal"
+  ]
+}</pre>
+<p>Puedes cambiar alias, dirección, barrio, ciudad, indicaciones, contacto receptor y dirección principal. Cuando cambie la ubicación, revisa el punto y las advertencias devueltas.</p>
+<div class="endpoint"><span class="method delete">DELETE</span><span class="path">/clientes/{cliente_id}/direcciones/{direccion_id}</span></div>
+<pre>DELETE /clientes/42/direcciones/direccion-uuid</pre>
+<div class="label">Respuesta · 200</div><pre>{
+  "direccion_id": "direccion-uuid",
+  "activa": false
+}</pre>
+<p>La dirección deja de estar disponible para esta integración. Una dirección de otro cliente devuelve 404.</p>
+</section>
+
+<section class="section">
+<div class="kicker">05 / Puntos y precios</div><h2>Consulta el catálogo</h2>
+<div class="endpoint"><span class="method">GET</span><span class="path">/puntos-venta</span></div>
+<div class="label">Respuesta · 200 · ejemplo</div><pre>{
+  "puntos_venta": [
+    {
+      "punto_venta_id": "1",
+      "codigo": "1CS",
+      "nombre": "La 93",
+      "direccion": "Calle 93",
+      "telefono": null,
+      "horario": null,
+      "activo": true
+    }
+  ]
+}</pre>
+<p>La lista incluye puntos activos e inactivos. Para una compra usa un punto activo.</p>
+<div class="endpoint"><span class="method">GET</span><span class="path">/puntos-venta/resolver</span></div>
+<pre>GET /puntos-venta/resolver?direccion=Calle%2093%20%23%2015-10&amp;ciudad=Bogota</pre>
+<div class="label">Respuesta · 200 · punto predeterminado</div><pre>{
+  "direccion_ingresada": "Calle 93 # 15-10",
+  "direccion_geocodificada": null,
+  "ubicacion": {
+    "lat": null,
+    "lng": null
+  },
+  "distancia_km": null,
+  "punto_venta": {
+    "punto_venta_id": "1",
+    "codigo": "1CS",
+    "nombre": "La 93",
+    "lista_precios_id": "L1"
+  },
+  "tarifa_domicilio": {
+    "valor": 4000,
+    "gratis_desde": 225000,
+    "gratis_margen": 3000
+  },
+  "coincidencia": "predeterminada",
+  "advertencias": [
+    "GOOGLE_MAPS_NO_CONFIGURADO",
+    "DOMICILIO_POR_CONFIRMAR"
+  ]
+}</pre>
+<p>Con ubicación confirmada, devuelve coordenadas, distancia y coincidencia <code>exacta</code> o <code>aproximada</code>; se usa el punto activo más cercano, sin límite de distancia. Si no está configurado Maps se usa la 93: la tarifa base es provisional y debe confirmarse. Un punto predeterminado inactivo o ambiguo devuelve 422.</p>
+<div class="endpoint"><span class="method">GET</span><span class="path">/productos</span></div>
+<pre>GET /productos?punto_venta_id=1&amp;q=lomo&amp;limite=5</pre>
+<div class="label">Respuesta · 200 · ejemplo</div><pre>{
+  "punto_venta_id": "1",
+  "productos": [
+    {
+      "producto_id": "101",
+      "sku": "2020",
+      "nombre": "Lomo de cerdo",
+      "unidad_venta": "KG",
+      "precio": 24900,
+      "precio_base_catalogo": null,
+      "disponible_en_punto": true,
+      "imagen_url": null
+    }
+  ]
+}</pre>
+<p><code>q</code> es opcional; <code>limite</code> acepta 1 a 100 y por defecto es 20. El precio corresponde al punto consultado.</p>
+<div class="endpoint"><span class="method post">POST</span><span class="path">/cotizaciones</span></div>
+<pre>{
+  "punto_venta_id": "1",
+  "items": [
+    {
+      "sku": "2020",
+      "cantidad": 2,
+      "unidad": "kg"
+    },
+    {
+      "sku": "1006",
+      "cantidad": 3,
+      "unidad": "lb"
+    }
+  ]
+}</pre>
+<div class="label">Respuesta · 200 · ejemplo abreviado</div><pre>{
+  "punto_venta_id": "1",
+  "items": [
+    {
+      "sku": "2020",
+      "nombre": "Lomo",
+      "cantidad": 2,
+      "unidad": "kg",
+      "cantidad_kg": 2,
+      "precio_unitario": 24900,
+      "subtotal_aprox": 49800,
+      "calculable": true
+    }
+  ],
+  "total_aproximado": 49800,
+  "items_por_confirmar": 0
+}</pre>
+<p class="minor">La respuesta abreviada muestra un ítem; la API devuelve un resultado por cada ítem solicitado.</p>
+<div class="note"><strong>Productos por kilo:</strong> pide el peso en <code>kg</code> o <code>lb</code>, no la cantidad de piezas. Si se solicita por <code>und</code>, el ítem es <code>calculable:false</code>. La equivalencia de negocio es 1 lb = 0,5 kg.</div>
+</section>
+
+<section class="section">
+<div class="kicker">06 / Pedidos</div><h2>Crea un pedido</h2>
+<div class="endpoint"><span class="method post">POST</span><span class="path">/pedidos</span></div>
+<p>Necesitas un cliente activo, una dirección que pertenezca a ese cliente y al menos un producto calculable.</p>
+<div class="label">Solicitud</div><pre>{
+  "cliente_id": "42",
+  "direccion_id": "cliente:42",
+  "punto_venta_id": "1",
+  "items": [
+    {
+      "sku": "2020",
+      "cantidad": 2,
+      "unidad": "kg",
+      "nota": "Porciones"
+    }
+  ],
+  "metodo_pago": "Efectivo",
+  "paga_con": 100000,
+  "notas_cliente": "Llamar al llegar",
+  "fecha_entrega_preferida": "2026-12-22",
+  "franja_entrega": "mañana",
+  "canal_origen": "whatsapp_ia",
+  "conversacion_id": "conv-1"
+}</pre>
+<table><tr><th>Campo</th><th>Uso</th></tr>
+<tr><td><code>cliente_id</code>, <code>direccion_id</code></td><td>Obligatorios; la dirección debe pertenecer al cliente.</td></tr>
+<tr><td><code>items</code></td><td>1 a 100 productos con <code>sku</code>, <code>cantidad</code>, <code>unidad</code> y nota opcional.</td></tr>
+<tr><td><code>metodo_pago</code></td><td>Obligatorio: Efectivo, QR, Tarjeta, Transferencia, Crédito o Mixto.</td></tr>
+<tr><td><code>punto_venta_id</code></td><td>Opcional. Prevalece el punto determinado por la dirección.</td></tr>
+<tr><td><code>paga_con</code>, <code>notas_cliente</code></td><td>Opcionales. <code>paga_con</code> no confirma el pago.</td></tr>
+<tr><td><code>fecha_entrega_preferida</code>, <code>franja_entrega</code></td><td>Opcionales. La fecha no puede ser anterior a hoy, hora de Bogotá.</td></tr>
+<tr><td><code>canal_origen</code>, <code>conversacion_id</code></td><td>Opcionales; si se envía el canal debe ser <code>whatsapp_ia</code>.</td></tr></table>
+<div class="label">Respuesta · 201 · ejemplo</div><pre>{
+  "pedido_id": "pedido-uuid",
+  "numero": "1CS00000001",
+  "estado": "En proceso",
+  "punto_venta": {
+    "punto_venta_id": "1",
+    "codigo": "1CS",
+    "nombre": "La 93",
+    "lista_precios_id": "L1"
+  },
+  "total_aproximado": 53800,
+  "valor_domicilio": 4000,
+  "items_por_confirmar": 0,
+  "url_seguimiento": null,
+  "advertencias": []
+}</pre>
+<p>Los precios son los del punto; no envíes precios. El total incluye el domicilio. Si se usa la 93 como punto predeterminado, revisa <code>advertencias</code> y confirma el domicilio. Una cantidad incompatible devuelve 422 <code>ITEMS_POR_CONFIRMAR</code>; no se crea el pedido.</p>
+<div class="note">La creación no acepta clave de idempotencia. Si pierdes la respuesta, consulta los pedidos antes de repetir para evitar duplicados.</div>
+</section>
+
+<section class="section">
+<div class="kicker">07 / Seguimiento</div><h2>Consulta y actualiza</h2>
+<div class="endpoint"><span class="method">GET</span><span class="path">/pedidos</span></div>
+<pre>GET /pedidos?cliente_id=42&amp;estado=En%20proceso&amp;limite=10</pre>
+<p>Filtros opcionales: <code>cliente_id</code>, <code>estado</code>, <code>punto_venta_id</code> y <code>limite</code>. El límite va de 1 a 100, por defecto 20; no hay paginación.</p>
+<div class="label">Respuesta · 200 · ejemplo</div><pre>{
+  "pedidos": [
+    {
+      "pedido_id": "pedido-uuid",
+      "numero": "1CS00000001",
+      "fecha": "2026-12-21T15:00:00.000Z",
+      "estado": "En proceso",
+      "punto_venta_codigo": "1CS",
+      "total_aproximado": 53800,
+      "total_final": null
+    }
+  ],
+  "total": 1
+}</pre>
+<div class="endpoint"><span class="method">GET</span><span class="path">/pedidos/{pedido_id}</span></div>
+<pre>GET /pedidos/pedido-uuid</pre>
+<div class="label">Respuesta · 200 · ejemplo abreviado</div><pre>{
+  "pedido_id": "pedido-uuid",
+  "numero": "1CS00000001",
+  "estado": "En proceso",
+  "punto_venta": {
+    "id": "1",
+    "codigo": "1CS",
+    "nombre": "La 93"
+  },
+  "cliente": {
+    "id": "42",
+    "nombre": "Laura",
+    "direccion": "Calle 93 # 15-10"
+  },
+  "items": [
+    {
+      "sku": "2020",
+      "nombre": "Lomo",
+      "cantidad": 2,
+      "unidad": "kg",
+      "cantidad_kg": 2,
+      "precio_unitario": 24900,
+      "subtotal_aprox": 49800,
+      "nota": "Porciones"
+    }
+  ],
+  "total_aproximado": 53800,
+  "total_final": null,
+  "valor_domicilio": 4000,
+  "metodo_pago": "Efectivo",
+  "observaciones": "Llamar al llegar",
+  "trazabilidad": []
+}</pre>
+<p><code>total_final</code> es el valor de factura cuando esté disponible. La API solo muestra pedidos creados por el bot.</p>
+<div class="endpoint"><span class="method patch">PATCH</span><span class="path">/pedidos/{pedido_id}</span></div>
+<pre>{
+  "metodo_pago": "Transferencia",
+  "notas_cliente": "Llamar al llegar"
+}</pre>
+<p>Devuelve el pedido actualizado con la misma estructura que el detalle. Solo admite esos dos campos; no admite cambiar dirección, fecha, franja, estado ni total final.</p>
+<div class="endpoint"><span class="method" style="background:#55718a">PUT</span><span class="path">/pedidos/{pedido_id}/items</span></div>
+<pre>{
+  "items": [
+    {
+      "sku": "2020",
+      "cantidad": 3,
+      "unidad": "kg"
+    }
+  ]
+}</pre>
+<p>Reemplaza todos los ítems y devuelve el detalle actualizado con precios y total recalculados. Disponible mientras el pedido está en proceso o producción.</p>
+<div class="endpoint"><span class="method post">POST</span><span class="path">/pedidos/{pedido_id}/cancelar</span></div>
+<pre>{
+  "motivo": "El cliente ya no lo necesita",
+  "cancelado_por": "cliente"
+}</pre>
+<div class="label">Respuesta · 200</div><pre>{
+  "pedido_id": "pedido-uuid",
+  "estado": "cancelado"
+}</pre>
+<p>La cancelación está disponible mientras el pedido está en proceso o producción. Un pedido más avanzado devuelve 422 <code>PEDIDO_NO_EDITABLE</code>.</p>
+
+<h3>Antes de entregar la integración</h3>
+<ul><li>Trata identificadores y tokens como valores opacos.</li><li>Verifica <code>advertencias</code>, <code>items_por_confirmar</code> y errores de negocio.</li><li>Si falla una renovación de un solo uso, inicia una sesión nueva con la clave.</li><li>Confirma el domicilio cuando la asignación sea predeterminada.</li><li>Prueba el flujo completo en un entorno autorizado antes de operar con pedidos reales.</li></ul>
+</section>
+</body>
+</html>
