@@ -1080,15 +1080,17 @@ export class PedidosService implements OnModuleInit {
         ...p.cliente,
         nit_cedula: nit,
         nombre: actual.nombre ?? undefined,
-        direccion: actual.direccion ?? undefined,
-        referencia: actual.referencia ?? undefined,
-        barrio: actual.barrio ?? undefined,
-        ciudad: actual.ciudad ?? undefined,
-        telefono: actual.telefono ?? undefined,
         correo: actual.correo ?? undefined,
-        lat: actual.lat,
-        lng: actual.lng,
         horeca: actual.horeca ?? undefined,
+        ...(p.whatsapp ? {} : {
+          direccion: actual.direccion ?? undefined,
+          referencia: actual.referencia ?? undefined,
+          barrio: actual.barrio ?? undefined,
+          ciudad: actual.ciudad ?? undefined,
+          telefono: actual.telefono ?? undefined,
+          lat: actual.lat,
+          lng: actual.lng,
+        }),
       };
     }
   }
@@ -1110,6 +1112,8 @@ export class PedidosService implements OnModuleInit {
     user?: JwtPayload,
     opciones?: {
       clubOnly?: boolean;
+      versionEsperada?: string;
+      integracionWhatsapp?: boolean;
       /** Se ejecuta dentro de la misma transacción, justo antes del COMMIT. */
       antesDeConfirmar?: (client: PoolClient, pedido: PedidoData, esNuevo: boolean) => Promise<void>;
     },
@@ -1130,14 +1134,31 @@ export class PedidosService implements OnModuleInit {
         consecutivo: number | null;
         data: PedidoData;
         meta: DespachoMeta;
+        version: string;
       }>(
-        `SELECT consecutivo, data, meta FROM pedidos WHERE id = $1 FOR UPDATE`,
+        `SELECT consecutivo, data, meta, actualizado_en::text AS version FROM pedidos WHERE id = $1 FOR UPDATE`,
         [id],
       );
 
       const prevData: PedidoData | null = prev.rowCount
         ? (prev.rows[0].data ?? {})
         : null;
+
+      if (opciones?.versionEsperada !== undefined && (!prev.rowCount || prev.rows[0].version !== opciones.versionEsperada)) {
+        throw new ConflictException('El pedido cambió mientras se procesaba la solicitud. Consúltalo de nuevo.');
+      }
+
+      if (opciones?.integracionWhatsapp) {
+        const anterior = prevData?.whatsapp as { canal_origen?: unknown } | undefined;
+        const nuevo = finalPedido.whatsapp as { canal_origen?: unknown } | undefined;
+        if (nuevo?.canal_origen !== 'whatsapp_ia' || (prevData && anterior?.canal_origen !== 'whatsapp_ia')) {
+          throw new ForbiddenException('Solo se pueden gestionar pedidos de WhatsApp desde esta integración.');
+        }
+      } else if (prevData?.whatsapp !== undefined) {
+        finalPedido.whatsapp = prevData.whatsapp;
+      } else {
+        delete finalPedido.whatsapp;
+      }
 
       if (opciones?.clubOnly && (!prevData || prevData.canal !== 'club' || !id.startsWith('club:'))) {
         throw new ForbiddenException('Solo puedes gestionar compras existentes de Club Yo Soy Santacruz.');

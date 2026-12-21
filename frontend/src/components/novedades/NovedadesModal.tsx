@@ -41,6 +41,7 @@ import runErrandsSeguimiento from "./demos/run-errands-seguimiento";
 import runErrandsSelectores from "./demos/run-errands-selectores";
 import runErrandsSync from "./demos/run-errands-sync";
 import runErrandsPosteriores from "./demos/run-errands-posteriores";
+import apiWhatsapp from "./demos/api-whatsapp";
 import rechazadosHistoricos from "./demos/rechazados-historicos";
 import estadoAlertaDespacho from "./demos/estado-alerta-despacho";
 import facturaSiesa from "./demos/factura-siesa";
@@ -88,6 +89,7 @@ const DEMOS: Record<DemoNovedad, DemoDef> = {
   "run-errands-selectores": runErrandsSelectores,
   "run-errands-sync": runErrandsSync,
   "run-errands-posteriores": runErrandsPosteriores,
+  "api-whatsapp": apiWhatsapp,
 };
 
 type Item = Novedad & { version: string; fecha: string };

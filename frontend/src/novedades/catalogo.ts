@@ -48,7 +48,8 @@ export type DemoNovedad =
   | "run-errands-seguimiento"
   | "run-errands-selectores"
   | "run-errands-sync"
-  | "run-errands-posteriores";
+  | "run-errands-posteriores"
+  | "api-whatsapp";
 
 export interface Novedad {
   id: string;
@@ -671,6 +672,25 @@ export const NOVEDADES: VersionNovedades[] = [
         ],
         nota: "La fecha y hora se interpretan con la hora de Bogotá.",
         demo: "run-errands-posteriores",
+      },
+    ],
+  },
+  {
+    version: "2026-12-21",
+    fecha: "21 de diciembre de 2026",
+    novedades: [
+      {
+        id: "api-whatsapp",
+        modulo: "Integraciones · Pedidos",
+        titulo: "Integración de pedidos por WhatsApp",
+        resumen: "La integración permite consultar clientes y precios y crear pedidos para el punto más cercano.",
+        puntos: [
+          "La dirección se ubica con Google Maps y se asigna al punto activo más cercano.",
+          "Los productos vendidos por kilo requieren una cantidad en peso y usan el precio del punto.",
+          "Los pedidos del bot entran en proceso; los pedidos internos no se exponen a la integración.",
+        ],
+        nota: "La integración requiere configuración y validación antes de activarse en producción.",
+        demo: "api-whatsapp",
       },
     ],
   },

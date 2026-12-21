@@ -21,6 +21,8 @@ services:
       # Autenticación
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+      WHATSAPP_API_KEY: ${WHATSAPP_API_KEY:-}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       # Base de datos PostgreSQL
       DB_HOST: ${DB_HOST}
       DB_PORT: ${DB_PORT:-5432}

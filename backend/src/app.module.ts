@@ -28,6 +28,7 @@ import { AlmuerzosModule } from './almuerzos/almuerzos.module';
 import { NovedadesModule } from './novedades/novedades.module';
 import { IncumplimientosModule } from './incumplimientos/incumplimientos.module';
 import { SiesaModule } from './siesa/siesa.module';
+import { WhatsappModule } from './whatsapp/whatsapp.module';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { SiesaModule } from './siesa/siesa.module';
     NovedadesModule,
     IncumplimientosModule,
     SiesaModule,
+    WhatsappModule,
   ],
   controllers: [AppController],
 })
