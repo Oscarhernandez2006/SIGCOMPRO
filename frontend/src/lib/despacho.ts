@@ -46,6 +46,12 @@ export function yaDespachado(estado?: string | null): boolean {
   );
 }
 
+/** "En tránsito" o "Entregado": ya nadie (ni administradores) puede anularlo o cancelarlo. */
+export function enRutaOEntregado(estado?: string | null): boolean {
+  const e = (estado ?? "").trim().toLowerCase();
+  return e === "en tránsito" || e === "en transito" || e === "entregado";
+}
+
 /**
  * ¿Se permite el Reenvío a Drivin? Solo desde Facturado en adelante
  * (Facturado, Despachado, En tránsito, Entregado); antes de facturar no.

@@ -21,7 +21,7 @@ import { listarCongeladosApi, guardarCongeladoApi, eliminarCongeladoApi } from "
 import { listarMotivos, type Motivo } from "@/lib/motivos";
 import { obtenerTiposCorteCache } from "@/lib/configuracion";
 import { verificarClaveDinamica, mensajeClaveInvalida } from "@/lib/clave-dinamica";
-import { yaDespachado, colorEstado, estadoReplicaVista } from "@/lib/despacho";
+import { yaDespachado, enRutaOEntregado, colorEstado, estadoReplicaVista } from "@/lib/despacho";
 import { gramosPorUnidad, pesoPedidoKg } from "@/lib/peso";
 import CrearClienteModal from "@/components/CrearClienteModal";
 import ZoomImagen from "@/components/ZoomImagen";
@@ -798,7 +798,7 @@ export default function PedidosPage() {
                             </svg>
                           </button>
                           {/* Un pedido DESPACHADO / en tránsito / entregado solo permite Ver y Reimprimir
-                              (los administradores además pueden Anular/Cancelar en cualquier estado). */}
+                              (los administradores además pueden Anular/Cancelar, salvo en tránsito o entregado). */}
                           {!yaDespachado(p.estado) && (
                           <button onClick={permite.editar ? () => abrirEdicion(p) : sinPermiso.mostrar} aria-label="Editar pedido" title="Editar el pedido" className={`rounded-lg border border-brand-brown/15 p-1.5 text-brand-wine transition hover:bg-brand-cream-soft ${permite.editar ? "" : "opacity-50"}`}>
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
@@ -806,7 +806,7 @@ export default function PedidosPage() {
                             </svg>
                           </button>
                           )}
-                          {(!yaDespachado(p.estado) || permite.anularEnCualquierEstado) && (
+                          {(!yaDespachado(p.estado) || permite.anularEnCualquierEstado) && !enRutaOEntregado(p.estado) && (
                           <>
                           <button
                             onClick={

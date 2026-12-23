@@ -28,6 +28,7 @@ interface Partes {
   tipoConjunto: string;
   nombre: string;
   unidad: string; // solo el número/identificador del apto, ej. "5B" (se antepone "Apto")
+  casa: string; // número de casa, ej. "12" (se guarda como "Casa 12")
   piso: string;
   bloque: string;
   torre: string;
@@ -37,6 +38,7 @@ const VACIO: Partes = {
   tipoConjunto: "",
   nombre: "",
   unidad: "",
+  casa: "",
   piso: "",
   bloque: "",
   torre: "",
@@ -50,6 +52,8 @@ function componer(p: Partes): string {
   const segmentos: string[] = [];
   const conjunto = norm(`${p.tipoConjunto} ${p.nombre}`);
   if (conjunto) segmentos.push(conjunto);
+  const casa = norm(p.casa);
+  if (casa) segmentos.push(`Casa ${casa}`);
   const unidad = norm(p.unidad);
   if (unidad) segmentos.push(`Apto ${unidad}`);
   if (p.bloque.trim()) segmentos.push(`B${p.bloque.trim()}`);
@@ -84,6 +88,10 @@ function parsear(valor: string): Partes | null {
       r.unidad = m[1].trim();
       continue;
     }
+    if (!r.casa && (m = p.match(/^Casa\s+([0-9A-Za-z]+)$/i))) {
+      r.casa = m[1].toUpperCase();
+      continue;
+    }
     if (
       !r.nombre &&
       (m = p.match(/^(Conjunto|Edificio|Urbanizaci[oó]n|Condominio|Restaurante|Hotel)\b\s*(.*)$/i))
@@ -108,8 +116,9 @@ function parsear(valor: string): Partes | null {
     return null; // no se pudo clasificar de forma limpia
   }
 
-  // Solo es seguro el modo estructurado si reproduce exactamente el original.
-  if (norm(componer(r)) !== norm(valor)) return null;
+  // Solo es seguro el modo estructurado si reproduce el original (sin importar
+  // mayúsculas: datos antiguos o importados pueden venir en MAYÚSCULAS).
+  if (norm(componer(r)).toLowerCase() !== norm(valor).toLowerCase()) return null;
   return r;
 }
 
@@ -302,82 +311,30 @@ export default function ReferenciaInput({
         </p>
       )}
 
-      <div className="mt-2 flex flex-wrap items-end gap-2">
-        <div className="w-36">
-          <span className="mb-1 block text-[0.7rem] font-medium text-brand-black">
-            Apartamento
-          </span>
-          <div className="flex items-center">
-            <span className="mr-1 text-sm font-semibold text-brand-black">
-              Apto
+      <div className="mt-2 grid grid-cols-[1.4fr_1fr_1fr_1fr_1fr] items-end gap-1.5">
+        {(
+          [
+            { campo: "unidad", label: "Apartamento", prefijo: "Apto", ph: "355", limpiar: (v: string) => v.replace(/[^0-9A-Za-z]/g, "").toUpperCase() },
+            { campo: "bloque", label: "Bloque", prefijo: "B", ph: "6", limpiar: (v: string) => v.replace(/[^0-9A-Za-z]/g, "").toUpperCase() },
+            { campo: "torre", label: "Torre", prefijo: "T", ph: "9", limpiar: (v: string) => v },
+            { campo: "piso", label: "Piso", prefijo: "P", ph: "3", limpiar: (v: string) => v.replace(/\D+/g, ""), numerico: true },
+            { campo: "casa", label: "Casa", prefijo: "C", ph: "12", limpiar: (v: string) => v.replace(/[^0-9A-Za-z]/g, "").toUpperCase() },
+          ] as const
+        ).map((f) => (
+          <label key={f.campo} className="min-w-0">
+            <span className="mb-1 block truncate text-[0.7rem] font-medium text-brand-black">{f.label}</span>
+            <span className="flex items-center">
+              <span className="mr-1 text-xs font-semibold text-brand-black">{f.prefijo}</span>
+              <input
+                value={partes[f.campo]}
+                onChange={(e) => cambiarParte(f.campo, f.limpiar(e.target.value))}
+                placeholder={f.ph}
+                inputMode={"numerico" in f ? "numeric" : undefined}
+                className="campo min-w-0 px-1! text-center"
+              />
             </span>
-            <input
-              value={partes.unidad}
-              onChange={(e) =>
-                cambiarParte(
-                  "unidad",
-                  e.target.value.replace(/[^0-9A-Za-z]/g, "").toUpperCase(),
-                )
-              }
-              placeholder="355"
-              className="campo text-center"
-            />
-          </div>
-        </div>
-        <div className="w-24">
-          <span className="mb-1 block text-[0.7rem] font-medium text-brand-black">
-            Bloque
-          </span>
-          <div className="flex items-center">
-            <span className="mr-1 text-sm font-semibold text-brand-black">
-              B
-            </span>
-            <input
-              value={partes.bloque}
-              onChange={(e) =>
-                cambiarParte(
-                  "bloque",
-                  e.target.value.replace(/[^0-9A-Za-z]/g, "").toUpperCase(),
-                )
-              }
-              placeholder="6"
-              className="campo text-center"
-            />
-          </div>
-        </div>
-        <div className="w-24">
-          <span className="mb-1 block text-[0.7rem] font-medium text-brand-black">
-            Torre
-          </span>
-          <div className="flex items-center">
-            <span className="mr-1 text-sm font-semibold text-brand-black">
-              T
-            </span>
-            <input
-              value={partes.torre}
-              onChange={(e) => cambiarParte("torre", e.target.value)}
-              placeholder="9"
-              className="campo text-center"
-            />
-          </div>
-        </div>
-        <div className="w-20">
-          <span className="mb-1 block text-[0.7rem] font-medium text-brand-black">
-            Piso
-          </span>
-          <div className="flex items-center">
-            <span className="mr-1 text-sm font-semibold text-brand-black">
-              P
-            </span>
-            <input
-              value={partes.piso}
-              onChange={(e) => cambiarParte("piso", e.target.value.replace(/\D+/g, ""))}
-              placeholder="3"
-              inputMode="numeric"
-              className="campo text-center"
-            />
-          </div>
-        </div>
+          </label>
+        ))}
       </div>
 
       <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -392,7 +349,7 @@ export default function ReferenciaInput({
               </span>
             </>
           ) : (
-            "Ej. Conjunto Torino - Apto 355 - B6 - T9 - P3"
+            "Ej. Conjunto Torino - Casa 12 - Apto 355 - B6 - T9 - P3"
           )}
         </span>
         <button

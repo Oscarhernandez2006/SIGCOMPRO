@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ClaveCard, ResumenDespacho } from "@/lib/resumen-despacho";
+import ConteoKilos, { formatoKg } from "@/components/ConteoKilos";
 
 /* Mismos iconos (heroicons outline) y colores que las cards de Despacho. */
 const I = {
@@ -55,7 +56,7 @@ function Card({
 }: {
   def: Def;
   cantidad: number;
-  kg?: number;
+  kg: number;
   /** Total de pedidos del día (para Entregados: casilla "entregados" + casilla "total"). */
   totalDia?: number;
 }) {
@@ -74,16 +75,14 @@ function Card({
         <p className="text-xs font-semibold text-brand-black">{def.label}</p>
         <p className="text-[10px] text-brand-black">{def.sub}</p>
       </div>
-      {kg !== undefined ? (
+      {def.key === "total" ? (
         <div className="ml-auto flex items-stretch gap-2">
           <div className="min-w-16 rounded-lg border border-brand-wine/15 bg-brand-wine/5 px-3 py-1.5 text-center">
             <span className="block text-2xl font-extrabold leading-none text-brand-black">{cantidad}</span>
             <span className="text-[10px] font-semibold text-brand-wine">pedidos</span>
           </div>
           <div className="min-w-16 rounded-lg border border-brand-wine/15 bg-brand-wine/5 px-3 py-1.5 text-center">
-            <span className="block text-2xl font-extrabold leading-none text-brand-black">
-              {Number(kg.toFixed(2)).toLocaleString("es-CO")}
-            </span>
+            <span className="block text-2xl font-extrabold leading-none text-brand-black">{formatoKg(kg)}</span>
             <span className="text-[10px] font-semibold text-brand-wine">kilos</span>
           </div>
         </div>
@@ -97,9 +96,13 @@ function Card({
             <span className="block text-2xl font-extrabold leading-none text-brand-black">{totalDia}</span>
             <span className="text-[10px] font-semibold text-green-700">total</span>
           </div>
+          <div className="min-w-16 rounded-lg border border-green-200 bg-green-50 px-3 py-1.5 text-center">
+            <span className="block text-2xl font-extrabold leading-none text-brand-black">{formatoKg(kg)}</span>
+            <span className="text-[10px] font-semibold text-green-700">kilos</span>
+          </div>
         </div>
       ) : (
-        <span className="ml-auto text-2xl font-extrabold leading-none text-brand-black">{cantidad}</span>
+        <ConteoKilos cantidad={cantidad} kg={kg} />
       )}
     </div>
   );
@@ -133,7 +136,7 @@ export default function CardsDespachoFoto({
             key={d.key}
             def={d}
             cantidad={v(d.key).cantidad}
-            kg={d.key === "total" ? v(d.key).kg : undefined}
+            kg={v(d.key).kg}
             totalDia={d.key === "entregados" ? todos.cantidad : undefined}
           />
         ))}
@@ -143,7 +146,7 @@ export default function CardsDespachoFoto({
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
       {GRID.map((d) => (
-        <Card key={d.key} def={d} cantidad={v(d.key).cantidad} />
+        <Card key={d.key} def={d} cantidad={v(d.key).cantidad} kg={v(d.key).kg} />
       ))}
     </div>
   );

@@ -1342,6 +1342,17 @@ export class PedidosService implements OnModuleInit {
         ['facturado', 'despachado', 'en tránsito', 'en transito', 'entregado', 'devolución', 'devolucion'].includes(
           normEstado(estadoAnterior),
         );
+      // Ningún usuario (ni administrador) anula/cancela un pedido en tránsito o
+      // entregado; la sincronización con Drivin (sin usuario) sí puede.
+      if (
+        user &&
+        estaAnulandoAhora &&
+        ['en tránsito', 'en transito', 'entregado'].includes(normEstado(estadoAnterior))
+      ) {
+        throw new BadRequestException(
+          'No se puede anular o cancelar un pedido en tránsito o entregado.',
+        );
+      }
       if (estaAnulandoAhora && yaFacturadoODespachado && !esAdmin) {
         throw new BadRequestException(
           'No se puede anular o cancelar un pedido que ya fue facturado o despachado.',
@@ -1910,6 +1921,16 @@ export class PedidosService implements OnModuleInit {
     const c = { ...((cambios ?? {}) as Record<string, unknown>) };
     // La factura compartida solo se marca desde /siesa/factura-compartida (con clave).
     delete c.facturaCompartida;
+    // Hora de asignación del domiciliario (Drivin): la fija el servidor cuando
+    // cambia el vehículo asignado y se limpia al desasignar.
+    delete c.asignadoDrivinEn;
+    if (previo && typeof c.domiciliarioCodigo === 'string') {
+      const codigo = c.domiciliarioCodigo.trim();
+      if (!codigo) c.asignadoDrivinEn = null;
+      else if (codigo !== String(previo.meta?.domiciliarioCodigo ?? '').trim()) {
+        c.asignadoDrivinEn = new Date().toISOString();
+      }
+    }
     if ('facturaNumero' in c && (!String(c.facturaNumero ?? '').trim() || Number(c.facturaValor) > 0)) {
       c.facturaCompartida = null;
     }
@@ -3061,7 +3082,10 @@ export class PedidosService implements OnModuleInit {
                 const r = await this.pool.query(
                   `UPDATE pedidos
                      SET meta = COALESCE(meta, '{}'::jsonb)
-                                || jsonb_build_object('domiciliario', $2, 'domiciliarioCodigo', $3),
+                                || jsonb_build_object('domiciliario', $2::text, 'domiciliarioCodigo', $3::text)
+                                || CASE WHEN COALESCE(meta->>'domiciliarioCodigo', '') IS DISTINCT FROM $3::text
+                                        THEN jsonb_build_object('asignadoDrivinEn', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+                                        ELSE '{}'::jsonb END,
                          actualizado_en = now()
                    WHERE id = $1
                      AND COALESCE(meta->>'domiciliario', '') = $4
@@ -3095,7 +3119,7 @@ export class PedidosService implements OnModuleInit {
               const r = await this.pool.query(
                 `UPDATE pedidos
                    SET meta = COALESCE(meta, '{}'::jsonb)
-                              || '{"domiciliario": "", "domiciliarioCodigo": ""}'::jsonb,
+                              || '{"domiciliario": "", "domiciliarioCodigo": "", "asignadoDrivinEn": null}'::jsonb,
                        actualizado_en = now()
                  WHERE id = $1
                    AND COALESCE(meta->>'domiciliario', '') = $2

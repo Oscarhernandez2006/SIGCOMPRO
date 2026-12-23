@@ -50,7 +50,13 @@ export type DemoNovedad =
   | "run-errands-sync"
   | "run-errands-posteriores"
   | "api-whatsapp"
-  | "api-whatsapp-93";
+  | "api-whatsapp-93"
+  | "solo-ver-reimprimir"
+  | "kilos-cards"
+  | "menu-informes"
+  | "columnas-clientes"
+  | "referencia-casa"
+  | "ruta-drivin";
 
 export interface Novedad {
   id: string;
@@ -710,6 +716,84 @@ export const NOVEDADES: VersionNovedades[] = [
         ],
         nota: "La integración devuelve una advertencia y no inventa coordenadas para la dirección.",
         demo: "api-whatsapp-93",
+      },
+    ],
+  },
+  {
+    version: "2026-12-23",
+    fecha: "23 de diciembre de 2026",
+    novedades: [
+      {
+        id: "solo-ver-reimprimir",
+        modulo: "Pedidos",
+        titulo: "En tránsito o entregado: solo ver y reimprimir",
+        resumen: "Un pedido que ya va en camino o se entregó ya no se puede anular ni cancelar, ni siquiera un administrador.",
+        puntos: [
+          "Los pedidos en proceso conservan todas sus acciones.",
+          "En «En tránsito» y «Entregado» solo quedan el ojo (ver detalle) y Reimprimir.",
+        ],
+        nota: "Si Drivin cancela la orden, la sincronización la sigue anulando automáticamente.",
+        demo: "solo-ver-reimprimir",
+      },
+      {
+        id: "kilos-cards",
+        modulo: "Despacho",
+        titulo: "Kilos en cada tarjeta",
+        resumen: "Cada tarjeta de Despacho muestra, debajo de la cantidad, el total de kilos de sus pedidos.",
+        puntos: [
+          "Pendientes, Atrasados, En tránsito… cada una suma los kilos de lo que cuenta.",
+          "La foto de la solicitud de extensión también muestra los kilos por tarjeta.",
+        ],
+        demo: "kilos-cards",
+      },
+      {
+        id: "menu-informes",
+        modulo: "Menú",
+        titulo: "Informes separados y Planes en Configuración",
+        resumen: "Reporte de productos y Liquidación variable son ahora opciones propias del menú, cada una con su permiso.",
+        puntos: [
+          "«Reporte de productos» la ve quien tenga el permiso «Reporte de productos por cliente».",
+          "«Liquidación variable» la ve quien tenga su permiso (también en el panel operativo).",
+          "«Planes y esquemas» se movió dentro de Configuración.",
+        ],
+        nota: "Los permisos se asignan en Configuración → Administración de usuarios.",
+        demo: "menu-informes",
+      },
+      {
+        id: "columnas-clientes",
+        modulo: "Clientes",
+        titulo: "Tipo y validación de cada cliente",
+        resumen: "La tabla de Clientes muestra si es Hogar, HORECA o Fundación y el estado de su validación de cédula.",
+        puntos: [
+          "Columna «Tipo»: Hogar, HORECA o Fundación.",
+          "Columna «Validación»: Validado (con la fecha al pasar el mouse) o Sin validar.",
+          "«No confiable» en rojo cuando el nombre no corresponde a la cédula.",
+        ],
+        nota: "La validación se registra desde hoy al validar la cédula y guardar el cliente.",
+        demo: "columnas-clientes",
+      },
+      {
+        id: "referencia-casa",
+        modulo: "Clientes",
+        titulo: "Opción «Casa» en la referencia",
+        resumen: "La referencia guiada suma el campo Casa y todos los campos caben en una sola línea.",
+        puntos: [
+          "Apartamento, Bloque, Torre, Piso y Casa quedan en la misma fila.",
+          "La casa se guarda como «Casa 12» (p. ej. «Conjunto Torino - Casa 12»).",
+        ],
+        demo: "referencia-casa",
+      },
+      {
+        id: "ruta-drivin",
+        modulo: "Despacho",
+        titulo: "Hora de asignación y tiempo de entrega",
+        resumen: "En el Temporizador se ve a qué hora Drivin asignó el domiciliario y cuánto tardó hasta la entrega.",
+        puntos: [
+          "«Asignado»: hora en que Drivin asignó el domiciliario.",
+          "Mientras va en camino se ve «En ruta» con el tiempo que lleva.",
+          "Al entregarse, muestra la hora de entrega y el tiempo total desde la asignación.",
+        ],
+        demo: "ruta-drivin",
       },
     ],
   },

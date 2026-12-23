@@ -55,6 +55,8 @@ export interface DespachoMeta {
   entregado?: boolean;
   /** Instante en que Drivin finalizó la entrega (finished_at de la ruta). */
   entregadoEn?: string;
+  /** Instante en que se asignó el domiciliario (Drivin); lo fija el servidor. */
+  asignadoDrivinEn?: string | null;
   /**
    * Instante en que se confirmó el pago (solo para transferencia). Al fijarse,
    * congela el cronómetro de despacho: el pedido ya está alistado y solo espera

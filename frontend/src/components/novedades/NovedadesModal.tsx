@@ -48,6 +48,12 @@ import estadoAlertaDespacho from "./demos/estado-alerta-despacho";
 import facturaSiesa from "./demos/factura-siesa";
 import coCiaPuntos from "./demos/co-cia-puntos";
 import motivoSinGestion from "./demos/motivo-sin-gestion";
+import soloVerReimprimir from "./demos/solo-ver-reimprimir";
+import kilosCards from "./demos/kilos-cards";
+import menuInformes from "./demos/menu-informes";
+import columnasClientes from "./demos/columnas-clientes";
+import referenciaCasa from "./demos/referencia-casa";
+import rutaDrivin from "./demos/ruta-drivin";
 
 const DEMOS: Record<DemoNovedad, DemoDef> = {
   fundacion,
@@ -92,6 +98,12 @@ const DEMOS: Record<DemoNovedad, DemoDef> = {
   "run-errands-posteriores": runErrandsPosteriores,
   "api-whatsapp": apiWhatsapp,
   "api-whatsapp-93": apiWhatsapp93,
+  "solo-ver-reimprimir": soloVerReimprimir,
+  "kilos-cards": kilosCards,
+  "menu-informes": menuInformes,
+  "columnas-clientes": columnasClientes,
+  "referencia-casa": referenciaCasa,
+  "ruta-drivin": rutaDrivin,
 };
 
 type Item = Novedad & { version: string; fecha: string };

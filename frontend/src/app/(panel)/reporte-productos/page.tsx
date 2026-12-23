@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api";
+import { getUsuario } from "@/lib/auth";
+import { puedeVerModulo, rutaOperativaInicial } from "@/lib/permisos";
 import { listarPuntosVenta, type PuntoVenta } from "@/lib/puntos-venta";
 import { reporteProductos, type ReporteProductos } from "@/lib/reportes";
 import PedidoVsFacturado from "@/components/reportes/PedidoVsFacturado";
@@ -15,6 +18,12 @@ const diaISO = (offset = 0) =>
   new Date(Date.now() + offset * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
 
 export default function ReporteProductosPage() {
+  const router = useRouter();
+  useEffect(() => {
+    const u = getUsuario();
+    if (!puedeVerModulo(u, "reporte_productos")) router.replace(rutaOperativaInicial(u) ?? "/");
+  }, [router]);
+
   const [vista, setVista] = useState<"productos" | "facturacion">("productos");
   const [puntos, setPuntos] = useState<PuntoVenta[]>([]);
   const [codigo, setCodigo] = useState("");

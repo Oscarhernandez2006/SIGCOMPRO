@@ -88,6 +88,11 @@ export class UpdateClienteDto {
   @MaxLength(500)
   no_confiable_motivo?: string;
 
+  /** La cédula se validó contra ADRES al guardar (registra la fecha). */
+  @IsOptional()
+  @IsBoolean()
+  cedula_validada?: boolean;
+
   @IsOptional()
   @IsLatitude()
   lat?: number;

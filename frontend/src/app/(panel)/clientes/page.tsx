@@ -311,6 +311,11 @@ export default function ClientesPage() {
         ...(opc?.noConfiable !== undefined
           ? { no_confiable: true, no_confiable_motivo: opc.noConfiable }
           : {}),
+        // Confirmó la validación (o lo marcó no confiable) en este formulario.
+        cedula_validada:
+          opc?.nombres !== undefined ||
+          opc?.noConfiable !== undefined ||
+          validadoNit === form.nit_cedula.trim(),
         horeca: tipoCliente === "horeca",
         fundacion: tipoCliente === "fundacion",
         // Los días de despacho solo aplican a HORECA.
@@ -621,7 +626,7 @@ export default function ClientesPage() {
       {/* Tabla */}
       <div className="overflow-hidden rounded-2xl border border-brand-brown/10 bg-white">
         <div className="max-h-[calc(100vh-300px)] overflow-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[960px] text-left text-sm">
             <thead className="sticky top-0 z-10 bg-brand-cream-soft text-xs uppercase tracking-wide text-brand-black shadow-sm">
               <tr>
                 <th className="px-4 py-3 font-semibold">Nombre</th>
@@ -630,20 +635,22 @@ export default function ClientesPage() {
                 <th className="px-4 py-3 font-semibold">Barrio</th>
                 <th className="px-4 py-3 font-semibold">Ciudad</th>
                 <th className="px-4 py-3 font-semibold">Punto venta</th>
+                <th className="px-4 py-3 text-center font-semibold">Tipo</th>
                 <th className="px-4 py-3 text-center font-semibold">Dirección</th>
+                <th className="px-4 py-3 text-center font-semibold">Validación</th>
                 <th className="px-4 py-3 text-right font-semibold">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-brown/5">
               {cargando ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-brand-black">
+                  <td colSpan={10} className="px-4 py-10 text-center text-brand-black">
                     Cargando clientes…
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-brand-black">
+                  <td colSpan={10} className="px-4 py-10 text-center text-brand-black">
                     No se encontraron clientes.
                   </td>
                 </tr>
@@ -654,11 +661,6 @@ export default function ClientesPage() {
                       <span className="font-medium text-brand-black">
                         {c.nombre || "—"}
                       </span>
-                      {c.fundacion && (
-                        <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-700">
-                          Fundación
-                        </span>
-                      )}
                       {c.direccion && (
                         <span className="block text-xs text-brand-black">
                           {c.direccion}
@@ -670,6 +672,9 @@ export default function ClientesPage() {
                     <td className="px-4 py-3 text-brand-black">{c.barrio || "—"}</td>
                     <td className="px-4 py-3 text-brand-black">{c.ciudad || "—"}</td>
                     <td className="px-4 py-3 text-xs text-brand-black">{c.punto_venta || "—"}</td>
+                    <td className="px-4 py-3 text-center">
+                      <ChipTipoCliente c={c} />
+                    </td>
                     <td className="px-4 py-3">
                       {(() => {
                         const estado = estadoUbicacion(c);
@@ -723,6 +728,9 @@ export default function ClientesPage() {
                           </span>
                         );
                       })()}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <ChipValidacion c={c} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
@@ -1177,5 +1185,49 @@ function Bloque({ titulo, children }: { titulo: string; children: React.ReactNod
       </h3>
       {children}
     </section>
+  );
+}
+
+const CHIP = "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1";
+
+/** Hogar / HORECA / Fundación (excluyentes). */
+function ChipTipoCliente({ c }: { c: Cliente }) {
+  if (c.fundacion) return <span className={`${CHIP} bg-sky-50 text-sky-700 ring-sky-200`}>Fundación</span>;
+  if (c.horeca) return <span className={`${CHIP} bg-violet-50 text-violet-700 ring-violet-200`}>HORECA</span>;
+  return <span className={`${CHIP} bg-brand-amber/10 text-brand-amber ring-brand-amber/25`}>Hogar</span>;
+}
+
+/** Validación de la cédula (ADRES): No confiable > Validado > Sin validar. */
+function ChipValidacion({ c }: { c: Cliente }) {
+  if (c.no_confiable) {
+    return (
+      <span
+        title={c.no_confiable_motivo || "El nombre registrado no corresponde a la cédula."}
+        className={`${CHIP} bg-red-50 text-red-700 ring-red-200`}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+        </svg>
+        No confiable
+      </span>
+    );
+  }
+  if (c.cedula_validada_en) {
+    return (
+      <span
+        title={`Validado el ${new Date(c.cedula_validada_en).toLocaleString("es-CO")}`}
+        className={`${CHIP} bg-green-50 text-green-700 ring-green-200`}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+        Validado
+      </span>
+    );
+  }
+  return (
+    <span title="La cédula aún no se ha validado" className={`${CHIP} bg-gray-50 text-gray-500 ring-gray-200`}>
+      Sin validar
+    </span>
   );
 }

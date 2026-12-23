@@ -49,7 +49,7 @@ function extraerConjunto(referencia?: string): string {
   const ref = (referencia ?? "").trim();
   if (!ref) return "";
   const primero = ref.split(" - ")[0].trim();
-  if (/^(apto|apartamento|b\d|bloque|t\d|torre|p\d|piso)\b/i.test(primero)) {
+  if (/^(apto|apartamento|casa|b\d|bloque|t\d|torre|p\d|piso)\b/i.test(primero)) {
     return "";
   }
   return primero;

@@ -42,6 +42,7 @@ import {
 import { obtenerPersonalDespachoTodos, type PersonalDespacho } from "@/lib/configuracion";
 import { verificarClaveDinamica, mensajeClaveInvalida } from "@/lib/clave-dinamica";
 import { pesoPedidoKg } from "@/lib/peso";
+import ConteoKilos from "@/components/ConteoKilos";
 import { useCerrarFueraDeVista } from "@/lib/useCerrarFueraDeVista";
 import dynamic from "next/dynamic";
 import {
@@ -69,6 +70,7 @@ import {
 } from "@/lib/despacho";
 
 const norm = (v?: string | null) => (v ?? "").trim().toLowerCase();
+const sumaKg = (lista: Pedido[]) => lista.reduce((s, p) => s + pesoPedidoKg(p), 0);
 
 const MarcarNoGestionadoModal = dynamic(() => import("@/components/incumplimientos/MarcarNoGestionadoModal"), {
   ssr: false,
@@ -440,6 +442,57 @@ function fechaEntregaISO(p: Pedido): string {
 
 function fmtHora(iso: string): string {
   return new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: true });
+}
+
+/** Minutos transcurridos legibles: "8 min", "1 h 13 min". */
+function fmtMinutos(ms: number): string {
+  const min = Math.max(0, Math.floor(ms / 60000));
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+/**
+ * Hora en que se asignó el domiciliario (Drivin), hora de entrega y el tiempo
+ * entre ambas (o el tiempo que lleva en ruta si aún no se entrega).
+ * Pedidos anteriores a este registro usan la hora de despacho como asignación.
+ */
+function TiempoRutaDrivin({ m, ahora, esDrivin, cerrado }: { m: DespachoMeta; ahora: number; esDrivin: boolean; cerrado: boolean }) {
+  const asignado = m.asignadoDrivinEn || (m.domiciliario ? m.despachoFin : undefined);
+  if (!asignado) return null;
+  const entregado = m.entregado && m.entregadoEn ? m.entregadoEn : null;
+  const ms = (entregado ? new Date(entregado).getTime() : ahora) - new Date(asignado).getTime();
+  // Cerrado sin hora de entrega de Drivin: no hay tiempo que medir.
+  const mostrarTiempo = Boolean(entregado) || !cerrado;
+  return (
+    <div className="mb-8 mt-2 rounded-lg border border-sky-200 bg-sky-50/60 px-2 py-1.5 text-[10px] text-brand-black">
+      <p className="mb-1 text-center text-[9px] font-bold uppercase tracking-wide text-sky-700">
+        {esDrivin ? "Ruta Drivin" : "Ruta"}
+      </p>
+      <p className="flex justify-between gap-2">
+        <span>Asignado</span>
+        <b className="tabular-nums">{fmtHora(asignado)}</b>
+      </p>
+      {entregado && (
+        <p className="flex justify-between gap-2">
+          <span>Entregado</span>
+          <b className="tabular-nums">{fmtHora(entregado)}</b>
+        </p>
+      )}
+      {mostrarTiempo && (
+      <p
+        title={entregado ? "Tiempo desde la asignación hasta la entrega" : "Tiempo que lleva en ruta desde la asignación"}
+        className={`mt-1 flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+          entregado ? "bg-sky-600 text-white" : "bg-amber-100 text-amber-700"
+        }`}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+        {entregado ? fmtMinutos(ms) : `En ruta · ${fmtMinutos(ms)}`}
+      </p>
+      )}
+    </div>
+  );
 }
 
 function tiempoEnEstado(iso: string): string {
@@ -2194,9 +2247,10 @@ export default function DespachoPage() {
               {vista === "total" ? "Mostrando · clic para ocultar" : "Clic para ver"}
             </p>
           </div>
-          <span className="ml-auto text-2xl font-extrabold leading-none text-brand-black">
-            {pedidosDeHoy.length + posterioresFuturos.length}
-          </span>
+          <ConteoKilos
+            cantidad={pedidosDeHoy.length + posterioresFuturos.length}
+            kg={sumaKg(pedidosDeHoy) + sumaKg(posterioresFuturos)}
+          />
         </button>
         <button
           type="button"
@@ -2221,35 +2275,34 @@ export default function DespachoPage() {
               {vista === "entregados" ? "Mostrando · clic para ocultar" : "Clic para ver"}
             </p>
           </div>
-          <span className="ml-auto text-2xl font-extrabold leading-none text-brand-black">
-            {pedidosDeHoy.filter((p) => norm(p.estado) === "entregado" || norm(p.estado) === "rechazado").length}
-          </span>
+          {(() => {
+            const entregados = pedidosDeHoy.filter((p) => norm(p.estado) === "entregado" || norm(p.estado) === "rechazado");
+            return <ConteoKilos cantidad={entregados.length} kg={sumaKg(entregados)} />;
+          })()}
         </button>
       </div>
 
       {/* Grid de estados */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {ESTADOS.filter((e) => e.key !== "total" && e.key !== "entregados").map((e) => {
-            const valorDeCard = (def: EstadoDef) =>
+            const listaDeCard = (def: EstadoDef): Pedido[] =>
               def.key === "atrasados"
-                ? atrasados.length
+                ? atrasados
                 : def.key === "posteriores"
-                  ? posterioresFuturos.length
+                  ? posterioresFuturos
                   : def.key === "transito"
                     ? pedidosDeHoy.filter(
                         (p) => (def.match(p) || tieneReplicaEnTransito(p, meta[p.id])) && !atrasadosIds.has(p.id),
-                      ).length
+                      )
                     : // Un pedido atrasado se contabiliza SOLO en la card "Atrasados"
                       // (aunque su estado real sea alistado/producción/etc.), para no
                       // duplicarlo ni inflar el Total.
-                      pedidosDeHoy.filter((p) => def.match(p) && !atrasadosIds.has(p.id)).length;
+                      pedidosDeHoy.filter((p) => def.match(p) && !atrasadosIds.has(p.id));
             // El Total = TODOS los pedidos de cualquier estado: los de hoy +
             // los Posteriores (programados a futuro ya impresos). Así el Total
             // coincide con la suma de todas las cards (incluida Posteriores).
-            const valor =
-              e.key === "total"
-                ? pedidosDeHoy.length + posterioresFuturos.length
-                : valorDeCard(e);
+            const lista = e.key === "total" ? [...pedidosDeHoy, ...posterioresFuturos] : listaDeCard(e);
+            const valor = lista.length;
             // La card de Cancelados discrimina cuántos se anularon y cuántos se cancelaron.
             let sub = e.sub;
             if (e.key === "cancelados") {
@@ -2287,9 +2340,7 @@ export default function DespachoPage() {
                     {activo ? "Mostrando · clic para ocultar" : "Clic para ver"}
                   </p>
                 </div>
-                <span className="ml-auto text-2xl font-extrabold leading-none text-brand-black">
-                  {valor}
-                </span>
+                <ConteoKilos cantidad={valor} kg={sumaKg(lista)} />
               </button>
             );
           })}
@@ -3555,6 +3606,14 @@ export default function DespachoPage() {
                             </div>
                           );
                         })()}
+                      {!anulado && (
+                        <TiempoRutaDrivin
+                          m={m}
+                          ahora={ahora}
+                          esDrivin={pedidoEsDrivin}
+                          cerrado={["entregado", "rechazado", "devolución", "devolucion", "cancelado"].includes(norm(p.estado))}
+                        />
+                      )}
                     </td>
                   </tr>
                 );

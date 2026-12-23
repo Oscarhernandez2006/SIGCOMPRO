@@ -25,6 +25,8 @@ export interface Cliente {
   no_confiable?: boolean;
   no_confiable_motivo?: string | null;
   no_confiable_en?: string | null;
+  /** Última validación de la cédula contra ADRES; null = sin validar. */
+  cedula_validada_en?: string | null;
   dias_despacho?: string[];
   vendedor_asignado: string | null;
   creado_en: string;
@@ -56,6 +58,8 @@ export interface ClienteInput {
   direccion_incorrecta?: boolean;
   no_confiable?: boolean;
   no_confiable_motivo?: string;
+  /** La cédula se validó contra ADRES en este formulario. */
+  cedula_validada?: boolean;
   dias_despacho?: string[];
   vendedor_asignado?: string;
 }

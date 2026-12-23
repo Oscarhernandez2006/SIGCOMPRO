@@ -174,6 +174,11 @@ export default function CrearClienteModal({
         ...(opc?.noConfiable !== undefined
           ? { no_confiable: true, no_confiable_motivo: opc.noConfiable }
           : {}),
+        // Confirmó la validación (o lo marcó no confiable) en este formulario.
+        cedula_validada:
+          opc?.nombres !== undefined ||
+          opc?.noConfiable !== undefined ||
+          validadoNit === form.nit_cedula.trim(),
         horeca: tipoCliente === "horeca",
         fundacion: tipoCliente === "fundacion",
         dias_despacho: tipoCliente === "horeca" ? (form.dias_despacho ?? []) : [],
