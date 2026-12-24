@@ -39,6 +39,9 @@ export type DemoNovedad =
   | "boton-extension"
   | "rechazados-historicos"
   | "estado-alerta-despacho"
+  | "fecha-ultimas-compras"
+  | "permisos-horizontal"
+  | "lista-precios-93"
   | "factura-siesa"
   | "co-cia-puntos"
   | "motivo-sin-gestion"
@@ -794,6 +797,45 @@ export const NOVEDADES: VersionNovedades[] = [
           "Al entregarse, muestra la hora de entrega y el tiempo total desde la asignación.",
         ],
         demo: "ruta-drivin",
+      },
+    ],
+  },
+  {
+    version: "2026-12-24",
+    fecha: "24 de diciembre de 2026",
+    novedades: [
+      {
+        id: "fecha-ultimas-compras",
+        modulo: "Pedidos · Nuevo pedido",
+        titulo: "Fecha en «Últimas compras»",
+        resumen: "Al buscar el cliente, cada punto de sus últimas compras muestra la fecha de la compra más reciente allí.",
+        puntos: [
+          "Digita la cédula o el nombre del cliente en el paso 1.",
+          "Al frente de cada punto sale la fecha (dd/mm/aaaa) de su última compra en ese punto.",
+        ],
+        demo: "fecha-ultimas-compras",
+      },
+      {
+        id: "permisos-horizontal",
+        modulo: "Usuarios",
+        titulo: "Permisos en horizontal, sin scroll",
+        resumen: "El paso «Permisos» se abre a lo ancho de la pantalla con todos los módulos a la vista.",
+        puntos: [
+          "La ventana se amplía solo en el paso de permisos.",
+          "Los módulos se acomodan en columnas para verlos todos sin desplazarse.",
+        ],
+        demo: "permisos-horizontal",
+      },
+      {
+        id: "lista-precios-93",
+        modulo: "Puntos de venta · Lista de precios",
+        titulo: "La 93 vuelve a tener su lista de precios",
+        resumen: "La lista de La 93 y la de Olaya compartían el código 013 en Siesa y se mezclaban.",
+        puntos: [
+          "La 93 queda con su lista «PDV LA 93» (013).",
+          "Olaya y San Felipe pasan a «7-013» y «7-012», así ya no se pisan al sincronizar.",
+        ],
+        demo: "lista-precios-93",
       },
     ],
   },

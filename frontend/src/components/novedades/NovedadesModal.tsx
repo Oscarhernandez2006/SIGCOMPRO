@@ -45,6 +45,9 @@ import apiWhatsapp from "./demos/api-whatsapp";
 import apiWhatsapp93 from "./demos/api-whatsapp-93";
 import rechazadosHistoricos from "./demos/rechazados-historicos";
 import estadoAlertaDespacho from "./demos/estado-alerta-despacho";
+import fechaUltimasCompras from "./demos/fecha-ultimas-compras";
+import permisosHorizontal from "./demos/permisos-horizontal";
+import listaPrecios93 from "./demos/lista-precios-93";
 import facturaSiesa from "./demos/factura-siesa";
 import coCiaPuntos from "./demos/co-cia-puntos";
 import motivoSinGestion from "./demos/motivo-sin-gestion";
@@ -86,6 +89,9 @@ const DEMOS: Record<DemoNovedad, DemoDef> = {
   "boton-extension": botonExtension,
   "rechazados-historicos": rechazadosHistoricos,
   "estado-alerta-despacho": estadoAlertaDespacho,
+  "fecha-ultimas-compras": fechaUltimasCompras,
+  "permisos-horizontal": permisosHorizontal,
+  "lista-precios-93": listaPrecios93,
   "factura-siesa": facturaSiesa,
   "co-cia-puntos": coCiaPuntos,
   "motivo-sin-gestion": motivoSinGestion,

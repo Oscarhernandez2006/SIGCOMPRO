@@ -56,6 +56,15 @@ const LISTAS_CIA6_PERMITIDAS = new Set([
 ]);
 const LISTAS_CIA7_PERMITIDAS = new Set(['TPV SFELIPE', 'TPV OLAYA']);
 
+/**
+ * Código con el que se guarda una lista. En Siesa los códigos se repiten entre
+ * compañías (cia 4 "013 PDV LA 93" y cia 7 "013 TPV OLAYA"), así que las de
+ * cia 7 se guardan con prefijo ("7-013") para que no se pisen.
+ */
+function codigoLista(ciaFuente: number, codigo: string): string {
+  return ciaFuente === 7 ? `7-${codigo}` : codigo;
+}
+
 /** Normaliza el nombre de una lista para compararlo con la lista blanca. */
 function nombreLista(desc?: string | null): string {
   return (desc ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -109,6 +118,65 @@ export class ProductosService implements OnModuleInit {
         PRIMARY KEY (lista_precio, referencia)
       )
     `);
+    await this.separarListasCia7();
+  }
+
+  /**
+   * Migración única: antes las listas de cia 7 se guardaban con el mismo código
+   * que las de cia 4 ("013" Olaya pisaba a "013" La 93). Borra esas filas
+   * mezcladas, pasa Olaya/San Felipe a "7-0xx", devuelve a La 93 su "013" y
+   * re-sincroniza. Solo actúa si aún hay filas de cia 7 sin prefijo.
+   */
+  private async separarListasCia7(): Promise<void> {
+    const pendientes = await this.pool.query(
+      `SELECT 1 FROM productos_precios WHERE cia = 7 AND lista_precio NOT LIKE '7-%' LIMIT 1`,
+    );
+    if (pendientes.rowCount === 0) return;
+    const cliente = await this.pool.connect();
+    try {
+      await cliente.query('BEGIN');
+      await cliente.query(
+        `DELETE FROM productos_precios WHERE cia = 7 AND lista_precio NOT LIKE '7-%'`,
+      );
+      await cliente.query(
+        `INSERT INTO productos_agotados (lista_precio, referencia, agotado_por, actualizado_en)
+         SELECT '7-' || lista_precio, referencia, agotado_por, actualizado_en
+           FROM productos_agotados WHERE lista_precio IN ('012', '013')
+         ON CONFLICT (lista_precio, referencia) DO NOTHING`,
+      );
+      const hayPuntos = await cliente.query<{ t: string | null }>(
+        `SELECT to_regclass('puntos_venta')::text AS t`,
+      );
+      if (hayPuntos.rows[0]?.t) {
+        await cliente.query(
+          `UPDATE puntos_venta SET lista_precio = '7-013'
+            WHERE nombre ILIKE '%olaya%' AND lista_precio = '013'`,
+        );
+        await cliente.query(
+          `UPDATE puntos_venta SET lista_precio = '7-012'
+            WHERE nombre ILIKE '%felipe%' AND lista_precio = '012'`,
+        );
+        await cliente.query(
+          `UPDATE puntos_venta SET lista_precio = '013'
+            WHERE nombre ILIKE '%la 93%'`,
+        );
+      }
+      await cliente.query('COMMIT');
+    } catch (e) {
+      await cliente.query('ROLLBACK');
+      this.logger.error(
+        `No se pudieron separar las listas de cia 7: ${e instanceof Error ? e.message : e}`,
+      );
+      return;
+    } finally {
+      cliente.release();
+    }
+    this.logger.log('Listas de cia 7 separadas (7-012, 7-013); re-sincronizando precios…');
+    this.sincronizar().catch((e) =>
+      this.logger.error(
+        `Falló la re-sincronización tras separar listas: ${e instanceof Error ? e.message : e}`,
+      ),
+    );
   }
 
   private apiUrl(cia: number): string {
@@ -200,9 +268,10 @@ export class ProductosService implements OnModuleInit {
     const hoy = new Date().toISOString().slice(0, 10);
     const vigente = (fi: string | null) => !fi || fi >= hoy;
     for (const { p, ciaFuente } of datos) {
-      const lista = String(p.LISTA_PRECIO ?? '').trim();
+      const codigo = String(p.LISTA_PRECIO ?? '').trim();
       const referencia = String(p.REFERENCIA ?? '').trim();
-      if (!lista || !referencia) continue;
+      if (!codigo || !referencia) continue;
+      const lista = codigoLista(ciaFuente, codigo);
       // cia 4: todas TPV/PDV · cia 6: solo Concord/Alameda/Alameda 2.
       if (!listaPermitida(ciaFuente, p.DESC_LISTA)) continue;
       const clave = `${lista}|${referencia}`;

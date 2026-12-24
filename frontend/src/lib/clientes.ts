@@ -81,17 +81,23 @@ export function exportarClientes(): Promise<Cliente[]> {
   return apiFetch<Cliente[]>("/clientes/exportar");
 }
 
+/** Punto donde compró un cliente y día (YYYY-MM-DD) de su última compra allí. */
+export interface PuntoComprado {
+  punto: string;
+  fecha: string;
+}
+
 /**
  * Últimos puntos de venta donde han comprado los clientes indicados (por
  * NIT/cédula), más recientes primero (máx. 3 por cliente).
  */
 export function puntosCompradosClientes(
   nits: string[],
-): Promise<Record<string, string[]>> {
+): Promise<Record<string, PuntoComprado[]>> {
   const lista = Array.from(new Set(nits.map((n) => n.trim()).filter(Boolean)));
   if (lista.length === 0) return Promise.resolve({});
   const qs = new URLSearchParams({ nits: lista.join(",") }).toString();
-  return apiFetch<Record<string, string[]>>(`/clientes/puntos-comprados?${qs}`);
+  return apiFetch<Record<string, PuntoComprado[]>>(`/clientes/puntos-comprados?${qs}`);
 }
 
 /** Estadísticas de clientes según la calidad de su ubicación. */

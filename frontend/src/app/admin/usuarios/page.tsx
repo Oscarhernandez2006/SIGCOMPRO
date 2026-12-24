@@ -588,7 +588,11 @@ export default function AdminUsuariosPage() {
             className="absolute inset-0 bg-brand-black/50 backdrop-blur-sm"
             onClick={cerrarWizard}
           />
-          <div className="relative z-10 flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div
+            className={`relative z-10 flex max-h-[96vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl transition-[max-width] ${
+              paso === 1 ? "max-w-[98vw]" : "max-w-4xl"
+            }`}
+          >
             {/* Encabezado + pasos */}
             <div className="border-b border-brand-brown/10 px-6 py-4">
               <div className="flex items-start justify-between gap-3">
@@ -834,55 +838,54 @@ export default function AdminUsuariosPage() {
                         )}
                       </div>
 
-                      {CATALOGO_PERMISOS.map((apartado) => (
-                        <div key={apartado.key}>
-                          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-brand-wine/70">
-                            {apartado.label}
-                          </p>
-                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            {apartado.modulos.map((modulo) => {
-                              const accionKeys = (modulo.acciones ?? []).map((a) => a.key);
-                              const moduloActivo = permisos.includes(modulo.key);
-                              return (
-                                <div key={modulo.key} className="rounded-lg border border-brand-brown/10 bg-brand-cream-soft/40 p-3">
-                                  <label className="flex items-center gap-2.5 text-sm font-semibold text-brand-black">
-                                    <input
-                                      type="checkbox"
-                                      checked={moduloActivo}
-                                      onChange={() => alternarModulo(modulo.key, accionKeys)}
-                                      className="h-4 w-4 rounded border-brand-brown/30 text-brand-amber focus:ring-brand-amber/30"
-                                    />
-                                    {modulo.label}
-                                    <span className="text-xs font-normal text-brand-black">
-                                      (ver / navegar)
-                                    </span>
-                                  </label>
-                                  {(modulo.acciones?.length ?? 0) > 0 && (
-                                    <div className="mt-2 grid gap-1.5 pl-6">
-                                      {modulo.acciones!.map((accion) => (
-                                        <label
-                                          key={accion.key}
-                                          className={`flex items-center gap-2 text-sm ${
-                                            moduloActivo ? "text-brand-black" : "text-brand-black"
-                                          }`}
-                                        >
-                                          <input
-                                            type="checkbox"
-                                            checked={permisos.includes(accion.key)}
-                                            onChange={() => alternarAccion(accion.key, modulo.key)}
-                                            className="h-4 w-4 rounded border-brand-brown/30 text-brand-amber focus:ring-brand-amber/30"
-                                          />
-                                          {accion.label}
-                                        </label>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
+                      {/* Mosaico horizontal: todas las tarjetas en columnas para verlas sin scroll. */}
+                      <div className="columns-2 gap-2 md:columns-4 xl:columns-6">
+                        {CATALOGO_PERMISOS.flatMap((apartado) =>
+                          apartado.modulos.map((modulo, idx) => {
+                            const accionKeys = (modulo.acciones ?? []).map((a) => a.key);
+                            const moduloActivo = permisos.includes(modulo.key);
+                            return (
+                              <div
+                                key={modulo.key}
+                                className="mb-2 break-inside-avoid rounded-lg border border-brand-brown/10 bg-brand-cream-soft/40 px-2.5 py-2"
+                              >
+                                {idx === 0 && (
+                                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-brand-wine/70">
+                                    {apartado.label}
+                                  </p>
+                                )}
+                                <label className="flex items-center gap-2 text-[13px] font-semibold leading-tight text-brand-black">
+                                  <input
+                                    type="checkbox"
+                                    checked={moduloActivo}
+                                    onChange={() => alternarModulo(modulo.key, accionKeys)}
+                                    className="h-3.5 w-3.5 shrink-0 rounded border-brand-brown/30 text-brand-amber focus:ring-brand-amber/30"
+                                  />
+                                  {modulo.label}
+                                </label>
+                                {(modulo.acciones?.length ?? 0) > 0 && (
+                                  <div className="mt-1 grid gap-0.5 pl-5">
+                                    {modulo.acciones!.map((accion) => (
+                                      <label
+                                        key={accion.key}
+                                        className="flex items-start gap-1.5 text-xs leading-tight text-brand-black"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={permisos.includes(accion.key)}
+                                          onChange={() => alternarAccion(accion.key, modulo.key)}
+                                          className="mt-px h-3.5 w-3.5 shrink-0 rounded border-brand-brown/30 text-brand-amber focus:ring-brand-amber/30"
+                                        />
+                                        {accion.label}
+                                      </label>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }),
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

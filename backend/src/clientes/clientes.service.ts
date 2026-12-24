@@ -138,15 +138,16 @@ export class ClientesService implements OnModuleInit {
   async puntosCompradosPorNit(
     nits: string[],
     limite = 3,
-  ): Promise<Record<string, string[]>> {
+  ): Promise<Record<string, { punto: string; fecha: string }[]>> {
     const limpios = Array.from(
       new Set(nits.map((n) => String(n ?? '').trim()).filter(Boolean)),
     );
     if (limpios.length === 0) return {};
     const lim = Math.min(Math.max(limite, 1), 10);
-    const res = await this.pool.query<{ nit: string; punto: string }>(
-      `SELECT nit, punto FROM (
+    const res = await this.pool.query<{ nit: string; punto: string; fecha: string }>(
+      `SELECT nit, punto, fecha FROM (
          SELECT nit, punto,
+                to_char(ultima AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD') AS fecha,
                 ROW_NUMBER() OVER (PARTITION BY nit ORDER BY ultima DESC) AS rn
            FROM (
              SELECT
@@ -164,9 +165,9 @@ export class ClientesService implements OnModuleInit {
        ORDER BY nit, rn`,
       [limpios, lim],
     );
-    const mapa: Record<string, string[]> = {};
+    const mapa: Record<string, { punto: string; fecha: string }[]> = {};
     for (const row of res.rows) {
-      (mapa[row.nit] ??= []).push(row.punto);
+      (mapa[row.nit] ??= []).push({ punto: row.punto, fecha: row.fecha });
     }
     return mapa;
   }

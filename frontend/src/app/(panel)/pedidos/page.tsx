@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { listarClientes, puntosCompradosClientes, type Cliente } from "@/lib/clientes";
+import { listarClientes, puntosCompradosClientes, type Cliente, type PuntoComprado } from "@/lib/clientes";
 import {
   misPuntosVenta,
   puntoMasCercano,
@@ -2397,7 +2397,7 @@ function PasoCliente({
   const [error, setError] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
   // Últimos puntos de venta donde ha comprado cada cliente (por NIT/cédula).
-  const [puntosPorNit, setPuntosPorNit] = useState<Record<string, string[]>>({});
+  const [puntosPorNit, setPuntosPorNit] = useState<Record<string, PuntoComprado[]>>({});
   // Sugerencias ocultadas con la "X" (solo visual, en memoria; no toca la BD).
   const [ocultos, setOcultos] = useState<Set<string>>(() => new Set());
   // Pedido a visualizar (solo lectura) al hacer clic en un consecutivo.
@@ -2461,7 +2461,7 @@ function PasoCliente({
         if (!vigente) return;
         // Marca también los que no tienen historial (arreglo vacío) para no
         // volver a consultarlos.
-        const completo: Record<string, string[]> = {};
+        const completo: Record<string, PuntoComprado[]> = {};
         for (const nit of faltantes) completo[nit] = mapa[nit] ?? [];
         setPuntosPorNit((prev) => ({ ...prev, ...completo }));
       })
@@ -2635,10 +2635,15 @@ function PasoCliente({
                           <span className="flex flex-wrap justify-end gap-1">
                             {comprados.map((pv) => (
                               <span
-                                key={pv}
+                                key={pv.punto}
                                 className="rounded bg-brand-cream-soft px-1.5 py-0.5 text-[10px] font-medium text-brand-wine"
                               >
-                                {pv}
+                                {pv.punto}
+                                {pv.fecha && (
+                                  <span className="ml-1 font-semibold text-brand-black">
+                                    · {pv.fecha.split("-").reverse().join("/")}
+                                  </span>
+                                )}
                               </span>
                             ))}
                           </span>
